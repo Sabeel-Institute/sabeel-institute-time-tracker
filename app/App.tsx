@@ -355,7 +355,7 @@ export default function App() {
           {isApprover ? (
             <Stack.Screen
               name="PersonDetail"
-              options={screenOptions('PersonDetail', 'Lifetime hours')}
+              options={screenOptions('PersonDetail', 'Timesheets')}
             >
               {({ route }) => {
                 const p = (route.params ?? {}) as { uid?: string; displayName?: string };

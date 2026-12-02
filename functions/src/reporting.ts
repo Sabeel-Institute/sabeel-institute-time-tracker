@@ -2,10 +2,17 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore, type Query } from 'firebase-admin/firestore';
 import {
   addDays,
+  csvCell,
+  exportFileName,
   isDayKey,
+  periodKeyFor,
+  periodRangeFor,
   REPORT_COLUMNS,
   reportRow,
   type ReportFilter,
+  type ReportSheet,
+  type ReportWeeks,
+  type ReportWeeksRequest,
   type Totals,
   type TimeEntryDoc,
   type TimesheetDoc,
@@ -80,16 +87,6 @@ async function reportEntries(input: ReportFilter): Promise<TimeEntryDoc[]> {
   }, { readOnly: true });
 }
 
-export function csvCell(v: string | number): string {
-  let s = String(v);
-  // CSV formula injection: a cell a spreadsheet reads as starting with = + - @
-  // (or a leading tab/CR) is executed as a formula when the file is opened in
-  // Excel. Neutralize by prefixing a single quote — this guards the downloaded
-  // export. User-controlled fields: note, activity, name.
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** Closed entries (approved-only unless asked otherwise) → CSV, times rendered
  *  in each entry's own timezone. People show as name + email, never raw uids. */
 export async function buildCsv(input: ReportFilter): Promise<string> {
@@ -115,8 +112,11 @@ export async function buildCsv(input: ReportFilter): Promise<string> {
   return lines.join('\n');
 }
 
-/** In-memory rollups for dashboards over the same filtered set. `byPerson` is
- *  resolved to display names here so the wire shape (shared `Totals`) is whole. */
+/**
+ * In-memory rollups over the same filtered set, for the reportTotals callable.
+ * Reports has asked reportWeeks since v0.35.0; this stays while builds before
+ * it are installed (remove it once the update floor passes 0.35.0).
+ */
 export async function computeTotals(input: ReportFilter): Promise<Totals> {
   const rows = await reportEntries(input);
 
@@ -152,14 +152,101 @@ export async function computeTotals(input: ReportFilter): Promise<Totals> {
   };
 }
 
+/** Twelve months of everyone's weeks, the most Reports asks for at once. */
+const MAX_DAYS_EVERYONE = 12 * 31;
+
+function validateWeeks(data: unknown): ReportWeeksRequest {
+  const d = data as Partial<ReportWeeksRequest> | null;
+  if (!d || !isDayKey(d.fromKey) || !isDayKey(d.toKey)) {
+    throw new HttpsError('invalid-argument', 'fromKey and toKey must be YYYY-MM-DD.');
+  }
+  if (d.fromKey > d.toKey) {
+    throw new HttpsError('invalid-argument', 'fromKey must be on or before toKey.');
+  }
+  if (d.uid !== undefined && (typeof d.uid !== 'string' || d.uid === '')) {
+    throw new HttpsError('invalid-argument', 'uid must be a user id.');
+  }
+  if (d.uid === undefined && addDays(d.fromKey, MAX_DAYS_EVERYONE) <= d.toKey) {
+    throw new HttpsError('invalid-argument', `Everyone's weeks come at most ${MAX_DAYS_EVERYONE} days at a time.`);
+  }
+  return { fromKey: d.fromKey, toKey: d.toKey, ...(d.uid !== undefined ? { uid: d.uid } : {}) };
+}
+
+/**
+ * Every closed entry in the range summed per person, week and activity, and
+ * every submitted week the range holds, read in one transaction: an approval
+ * and the hours it approved are seen together or not at all.
+ */
+export async function computeWeeks(input: ReportWeeksRequest): Promise<ReportWeeks> {
+  const db = getFirestore();
+  let entries: Query = db.collection('timeEntries');
+  let sheets: Query = db.collection('timesheets');
+  if (input.uid) {
+    entries = entries.where('uid', '==', input.uid);
+    sheets = sheets.where('uid', '==', input.uid);
+  }
+  entries = entries.where('dayKey', '>=', input.fromKey).where('dayKey', '<=', input.toKey);
+  sheets = sheets
+    .where('periodKey', '>=', periodKeyFor(input.fromKey))
+    .where('periodKey', '<=', input.toKey);
+
+  return db.runTransaction(async (tx) => {
+    const [hourDocs, sheetDocs] = await Promise.all([tx.get(entries), tx.get(sheets)]);
+    const sums = new Map<string, [string, string, string, number]>();
+    const activityNames: Record<string, string> = {};
+    for (const doc of hourDocs.docs) {
+      const e = doc.data() as TimeEntryDoc;
+      if (e.end === null) continue;
+      const key = `${e.uid}\u0000${e.periodKey}\u0000${e.activityId}`;
+      const row = sums.get(key);
+      if (row) row[3] += e.durationMinutes ?? 0;
+      else sums.set(key, [e.uid, e.periodKey, e.activityId, e.durationMinutes ?? 0]);
+      activityNames[e.activityId] = e.activityName;
+    }
+    return {
+      fromKey: input.fromKey,
+      toKey: input.toKey,
+      hours: [...sums.values()],
+      activityNames,
+      // A week whose stored days are not its period's (an old sheet) never
+      // vouches for hours it did not cover: it reads as not submitted, which
+      // puts it in front of someone, rather than as approved.
+      sheets: sheetDocs.docs
+        .map((doc) => doc.data() as TimesheetDoc)
+        .filter((t) => t.toKey === periodRangeFor(t.periodKey).toKey)
+        .map(reportSheet),
+    };
+  }, { readOnly: true });
+}
+
+function reportSheet(t: TimesheetDoc): ReportSheet {
+  return {
+    uid: t.uid,
+    periodKey: t.periodKey,
+    status: t.status,
+    approverUid: t.approverUid,
+    heldSince: t.heldSince ?? t.submittedAt,
+    ...(t.decidedAt !== undefined ? { decidedAt: t.decidedAt } : {}),
+    ...(t.decidedBy !== undefined ? { decidedBy: t.decidedBy } : {}),
+    ...(t.rejectReason !== undefined ? { rejectReason: t.rejectReason } : {}),
+  };
+}
+
+export const reportWeeks = onCall(
+  { secrets: [sentryDsn] },
+  guarded(async (req) => {
+    requireManagerOrAdmin(req);
+    return computeWeeks(validateWeeks(req.data));
+  }),
+);
+
 export const exportCsv = onCall(
   { secrets: [sentryDsn] },
   guarded(async (req) => {
     requireManagerOrAdmin(req);
     const input = validate(req.data);
     const csv = await buildCsv(input);
-    const suffix = input.includeUnapproved ? '_unofficial' : '';
-    return { csv, filename: `hours_${input.fromKey}_to_${input.toKey}${suffix}.csv` };
+    return { csv, filename: exportFileName(input.fromKey, input.toKey, 'entry', input.includeUnapproved === true) };
   }),
 );
 

@@ -425,9 +425,9 @@ correct any week not yet approved, not just the submitted one.
 
 ## 2.2 Browsing someone's timesheets (before they submit)
 
-**Reports** → tap a person under **By person** → **View timesheets**. The same
-week-by-week view — handy mid-week to see how someone's week is shaping up, or
-to add hours they forgot, without waiting for a submission.
+**Reports** → tap the person's name → tap a week. The same week-by-week view —
+handy mid-week to see how someone's week is shaping up, or to add hours they
+forgot, without waiting for a submission.
 
 ## 2.3 Activities
 
@@ -446,30 +446,80 @@ undone, and the hours already logged under it keep its name.
 
 ## 2.4 Reports & exports
 
-![Reports](manual/img/reports.png)
+The **Reports** tab has two tabs of its own. **Payroll** is one month, ready
+for paying people. **Hours** adds up any run of weeks, for everyone or one
+person. Both count **approved** hours only: hours from weeks nobody has
+approved yet are always shown beside the total, never in it.
 
-The **Reports** tab:
+Hours in Reports are decimal, as payroll systems want them: **7.25** is
+7 hours 15 minutes.
 
-- **Period** — the last 7 days, this month, this year, or all time.
+### Payroll
+
+![Payroll](manual/img/reports.png)
+
+- **The month** — opens on last month; the arrows step through months.
+- **Ready or not** — the box at the top says whether every timesheet in the
+  month is approved. If not, it says how many are not, and lists each by name:
+  submitted and with whom since when, rejected and why, or not submitted. Tap
+  one to open that timesheet. A month that is still going says so.
+- **Everyone's weeks** — a line for each person with hours that month, a cell
+  for each week, their approved total and the hours not approved yet. Approved
+  weeks are plain; a week that still needs someone is coloured and says what
+  it is waiting for. Tap a name for all their weeks. People with no hours that
+  month are named underneath.
+- **Print** (on the website) — the month's table, to print or save as a PDF.
+
+![Download for payroll](manual/img/reports-download.png)
+
+**Download for payroll** makes a CSV file. Choose one line for each:
+
+- **Person** — their total for the month. What most payroll systems want.
+- **Person and week** — each week on its own line, with its state.
+- **Person and activity** — for grants or programmes paid by activity.
+- **Every entry** — each entry's day, times, timezone and note, for checking
+  a total.
+
+The first lines of the file show before you download it. Approved hours only,
+unless you turn on **Also include hours not approved yet**: those go in a
+column of their own, and the file's name ends in `-unofficial` so nobody
+mistakes it for the official figures. Downloads are on the website; the phone
+apps say so.
+
+### Hours
+
+![Hours](manual/img/reports-hours.png)
+
+- **Weeks** — what is chosen, in words ("From the second week of October to
+  the third week of November"), with its dates. **Change** (on a computer, the
+  strip of weeks) chooses: tap the first week, then the last, or a month's name
+  for all of it. **This month**, **Last month**, **Last 4 weeks**, **Last 3
+  months** and **This year** are one tap. Hours reaches back twelve months.
 - **Person / Activity** — searchable filters; the default is everyone and
-  everything.
-- **Approved hours / Include unapproved** — the important switch:
-  - **Approved hours** — the default. Only hours from *approved* timesheets.
-    This is the number for the board, grants and records.
-  - **Include unapproved** — adds hours still waiting for approval (marked not
-    official; CSV exports get an `_unofficial` filename so nobody mistakes
-    them).
-- **The total**, large, with what it counts in words under it, then the hours
-  **By activity** and **By person**.
-- **Export CSV** — downloads the filtered entries with person, email,
-  activity, date, times, timezone and hours per row.
+  every activity.
+- **The figures** — approved hours, hours not approved yet, a full week on
+  average (only whole seven-day weeks count, so a two-day week at a month's
+  edge does not pull it down), and how many people had approved hours.
+- **Hours each week** — a bar for each week: approved in raspberry, not
+  approved yet in gold on top. A short week at a month's edge is drawn
+  narrower. Tap a bar for its figures.
+- **By activity** and **By person** — the approved hours split each way. Tap
+  an activity to see only its hours; tap a person for all their weeks.
+- **Download these hours** — the same file choices as Payroll, for the weeks,
+  person and activity chosen.
 
-![Lifetime hours](manual/img/person-detail.png)
+### One person
 
-Tapping a person under **By person** opens their **Lifetime hours**: approved
-hours by activity, **View timesheets**, and **Print statement** (on the
-website) — a clean printable statement of their volunteer hours, for school
-credit letters, say.
+![One person's weeks](manual/img/person-detail.png)
+
+Tapping a person anywhere in Reports opens **all their weeks**, month by
+month, newest first: each week's hours, its state, and what happened to it
+("Approved, by Omar, Nov 24", "Submitted, with Omar since Nov 29"). Tap a week to open its
+timesheet. **Not approved** shows only the weeks someone still has to act on.
+At the top: their approved hours this year and their hours not approved yet,
+with their role and approver. **Print statement** (on the website) is a clean
+printable statement of all their approved hours by activity, for school credit
+letters, say; **Download CSV** is every week they have, with its state.
 
 ### A note on timezones
 
@@ -526,7 +576,7 @@ timesheets. Admin is different from manager — a manager runs the work
 ## 3.3 Reopening an approved timesheet
 
 Approved weeks are locked for everyone — except that an admin can **reopen**
-one: open the person's week (Reports → the person → View timesheets, or your
+one: open the person's week (Reports → the person → the week, or your
 own on Timesheet) and tap **Reopen (admin)**. The week returns to draft; the
 owner fixes it and it goes through submit and approve again. Use it for genuine
 mistakes discovered after the fact.
@@ -624,13 +674,17 @@ say what to fix.
 
 **…add hours for someone who forgot?** *(managers)*
 Approvals → their submission → Add hours for {name}. Or before they submit:
-Reports → the person → View timesheets → Add hours for {name}.
+Reports → the person → the week → Add hours for {name}.
 
 **…create a new activity?** *(managers)*
 More → Activities → type its name → Add.
 
-**…get official hours for a grant report?** *(managers)*
-Reports → set the period → keep "Approved hours" → Export CSV.
+**…get the hours for payroll?** *(managers, website)*
+Reports → Payroll → the month → Download for payroll → Person → Download CSV.
+
+**…get official hours for a grant report?** *(managers, website)*
+Reports → Hours → Change the weeks, choose the activity → Download these
+hours → Person and activity.
 
 **…print a volunteer's hours statement?** *(managers, website)*
 Reports → tap the person → Print statement.

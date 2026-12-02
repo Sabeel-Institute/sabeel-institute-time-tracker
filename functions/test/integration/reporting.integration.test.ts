@@ -1,7 +1,7 @@
 import { describe, it, beforeAll, beforeEach, expect } from 'vitest';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { buildCsv, computeTotals } from '../../src/reporting';
+import { buildCsv, computeTotals, computeWeeks } from '../../src/reporting';
 import { EMULATOR_PROJECT_ID } from '@sabeel/shared';
 
 const T = (dayKey: string, hhmmUTC: string) => {
@@ -233,5 +233,38 @@ describe('buildCsv', () => {
       includeUnapproved: true,
     });
     expect(unofficial).toContain('2026-07-20');
+  });
+});
+
+describe('computeWeeks — every hour, with every week’s state', () => {
+  it('sums closed entries per person, week and activity, approved or not', async () => {
+    const r = await computeWeeks({ fromKey: '2026-07-01', toKey: '2026-07-31' });
+    const hours = [...r.hours].sort((a, b) => a.join().localeCompare(b.join()));
+    expect(hours).toEqual([
+      ['alice', '2026-07-01', 'fd', 45],
+      ['alice', '2026-07-12', 'fd', 60],
+      ['alice', '2026-07-12', 'tut', 120], // the running session is not here
+      ['bob', '2026-07-12', 'tut', 30],
+      ['bob', '2026-07-19', 'tut', 60], // not approved: Reports shows it beside, never in
+    ]);
+    expect(r.activityNames).toEqual({ fd: 'Food Drive', tut: 'Tutoring' });
+    expect(r.sheets.map((s) => `${s.uid}_${s.periodKey} ${s.status}`).sort()).toEqual([
+      'alice_2026-07-01 approved',
+      'alice_2026-07-12 approved',
+      'bob_2026-07-12 approved',
+    ]);
+    expect(r.sheets[0]).toMatchObject({ approverUid: 'mgr', heldSince: 1, decidedAt: 2, decidedBy: 'mgr' });
+  });
+
+  it('narrows to one person', async () => {
+    const r = await computeWeeks({ uid: 'bob', fromKey: '2026-07-01', toKey: '2026-07-31' });
+    expect(r.hours.every((h) => h[0] === 'bob')).toBe(true);
+    expect(r.sheets.map((s) => s.uid)).toEqual(['bob']);
+  });
+
+  it('does not let a sheet whose days are not its week’s vouch for that week', async () => {
+    await getFirestore().doc('timesheets/alice_2026-07-12').update({ toKey: '2026-07-14' });
+    const r = await computeWeeks({ uid: 'alice', fromKey: '2026-07-01', toKey: '2026-07-31' });
+    expect(r.sheets.map((s) => s.periodKey)).toEqual(['2026-07-01']);
   });
 });

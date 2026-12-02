@@ -393,7 +393,7 @@ const entryRows = (page) => onScreen(page.getByRole('button', { name: /Edit this
 const entryRow = (page, has) => entryRows(page).filter({ has });
 
 /**
- * A figure and the words under it (the Reports total, Lifetime hours). The
+ * A figure and the words under it (a Reports total, a person's year). The
  * innermost element whose whole text is the two, which no ancestor's is.
  */
 const statTile = (page, value, caption) =>
@@ -1076,18 +1076,38 @@ async function main() {
   await mgr.goto(baseUrl + '/');
   await mgr.getByText('Salaam,', { exact: false }).waitFor({ timeout: 45000 });
   await tab(mgr, 'reports');
-  // 'All time' period, everyone, official view → the volunteer's approved 3h.
-  await mgr.getByRole('radio', { name: 'All time', exact: true }).click();
-  await statTile(mgr, '3h 00m', 'Approved hours, all time, everyone, all activities').waitFor({ timeout: 15000 });
+  // Payroll opens on last month; the approved week is this month's.
+  await mgr.getByRole('button', { name: 'Next month', exact: true }).click();
+  const thisMonthName = shared.monthName(shared.monthOf(todayKey));
+  await firstOnScreen(mgr.getByText(`${thisMonthName} is still going`, { exact: true })).waitFor({ timeout: 15000 });
+  await statTile(mgr, '3.00 h', 'approved, to be paid').waitFor({ timeout: 15000 });
+  await mgr.getByRole('button', { name: /^Volunteer: 3\.00 approved hours\. Show their weeks\.$/ }).waitFor();
   await mgr.screenshot({ path: join(shots, '15-reports.png'), timeout: 8000 }).catch(async (e) => {
     console.log('  (shot15 page-shot failed: ' + e.message.split('\n')[0] + ' — trying element shot)');
     await mgr.locator('body').screenshot({ path: join(shots, '15-reports.png'), timeout: 8000 }).catch((e2) => console.log('  (shot15 element shot failed too: ' + e2.message.split('\n')[0] + ')'));
   });
 
-  // CSV download: capture the browser download and assert its contents.
+  // The file for payroll, built from the rows on the screen: one line a person.
+  const monthFile = `hours-${shared.monthOf(todayKey)}-by-person.csv`;
+  await mgr.getByRole('button', { name: 'Download for payroll', exact: true }).click();
+  await firstOnScreen(mgr.getByText(monthFile, { exact: true })).waitFor({ timeout: 15000 });
+  const [payrollDl] = await Promise.all([
+    mgr.waitForEvent('download'),
+    mgr.getByRole('button', { name: 'Download CSV', exact: true }).click(),
+  ]);
+  if (payrollDl.suggestedFilename() !== monthFile) throw new Error('payroll file named ' + payrollDl.suggestedFilename());
+  const payrollPath = join(shots, 'payroll.csv');
+  await payrollDl.saveAs(payrollPath);
+  const payrollCsv = readFileSync(payrollPath, 'utf8').split('\n');
+  if (payrollCsv[0] !== 'Person,Email,Approved hours') throw new Error('payroll CSV header: ' + payrollCsv[0]);
+  if (!payrollCsv.some((l) => /^Volunteer,volunteer@oursabeel\.com,3\.00$/.test(l)))
+    throw new Error('payroll CSV has no line for the volunteer: ' + payrollCsv.join(' | '));
+
+  // Every entry, which the server builds: real emails, times in the entry's zone.
+  await mgr.getByRole('radio', { name: 'Every entry', exact: true }).click();
   const [dl] = await Promise.all([
     mgr.waitForEvent('download'),
-    mgr.getByRole('button', { name: 'Export CSV', exact: true }).click(),
+    mgr.getByRole('button', { name: 'Download CSV', exact: true }).click(),
   ]);
   const dlPath = join(shots, 'export.csv');
   await dl.saveAs(dlPath);
@@ -1096,11 +1116,22 @@ async function main() {
     throw new Error('CSV missing header: ' + csv.slice(0, 80));
   if (!/Volunteer/.test(csv)) throw new Error('CSV missing the volunteer row');
   if (!/volunteer@oursabeel\.com/.test(csv)) throw new Error('CSV missing the volunteer email');
+  await mgr.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 
-  // Lifetime statement for the volunteer: the By-person row opens it.
-  await mgr.getByRole('button', { name: /^Volunteer, 3h 00m\. Open their lifetime hours\.$/ }).click();
+  // Hours, over this month: the same 3 hours, approved.
+  await mgr.getByRole('tab', { name: 'Hours', exact: true }).click();
+  await mgr.getByRole('button', { name: 'Change', exact: true }).click();
+  await mgr.getByRole('dialog').getByRole('radio', { name: 'This month', exact: true }).click();
+  await mgr.getByRole('button', { name: 'Show these weeks', exact: true }).click();
+  await statTile(mgr, '3.00 h', 'approved').waitFor({ timeout: 15000 });
+  await firstOnScreen(mgr.getByTestId('hours-range-words').filter({ hasText: thisMonthName })).waitFor();
+
+  // One person: their weeks, the volunteer's from the By-person list.
+  await mgr.getByRole('tab', { name: 'By person', exact: true }).click();
+  await mgr.getByRole('button', { name: /^Volunteer, 3\.00 approved hours\. Show their weeks\.$/ }).click();
   await firstOnScreen(mgr.getByRole('heading', { name: 'Volunteer', exact: true })).waitFor();
-  await statTile(mgr, '3h 00m', 'Lifetime approved hours').waitFor();
+  await statTile(mgr, '3.00 h', `approved in ${todayKey.slice(0, 4)}`).waitFor();
+  await mgr.getByRole('button', { name: `${shared.weekLabel(thisWeek)}, Approved. Open the timesheet.`, exact: true }).waitFor();
   await mgr.screenshot({ path: join(shots, '16-person-detail.png'), animations: 'disabled', timeout: 8000 }).catch(() => {});
 
   console.log('▸ notification taps land on the right screen (web transport)…');
@@ -1352,16 +1383,18 @@ async function main() {
 
   console.log('▸ an admin reopens SOMEONE ELSE’s approved week from Review timesheet…');
   // The volunteer's week was approved above. The admin reaches it the way
-  // people do: Reports → By person → Lifetime hours → View timesheets.
+  // people do: Reports → their Payroll row → the week.
   const volPeriod = shared.periodKeyFor(todayKey);
   if ((await storedSheetStatus(volUid, volPeriod)) !== 'approved')
     throw new Error("the volunteer's week is not approved for the reopen to act on");
   await mgr.goto(baseUrl + '/');
   await mgr.getByText('Salaam,', { exact: false }).waitFor({ timeout: 45000 });
   await tab(mgr, 'reports');
-  await mgr.getByRole('radio', { name: 'All time', exact: true }).click();
-  await mgr.getByRole('button', { name: /^Volunteer, 3h 00m\. Open their lifetime hours\.$/ }).click();
-  await mgr.getByRole('button', { name: 'View timesheets', exact: true }).click();
+  // Reports opens on Payroll (the selected tab is disabled, so it is checked, not tapped).
+  await mgr.getByRole('tab', { name: 'Payroll', exact: true, selected: true }).waitFor();
+  await mgr.getByRole('button', { name: 'Next month', exact: true }).click();
+  await mgr.getByRole('button', { name: /^Volunteer: 3\.00 approved hours[.,]/ }).click();
+  await mgr.getByRole('button', { name: `${shared.weekLabel(thisWeek)}, Approved. Open the timesheet.`, exact: true }).click();
   await firstOnScreen(mgr.getByRole('heading', { name: shared.periodLabel(thisWeek), exact: true })).waitFor();
   // Approved: locked, so no hours can be added for them, and the admin can reopen it.
   await firstOnScreen(mgr.getByText('Approved', { exact: true })).waitFor();

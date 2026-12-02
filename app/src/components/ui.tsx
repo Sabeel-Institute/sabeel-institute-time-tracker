@@ -2,6 +2,7 @@ import { Children, createContext, type ReactNode, useContext, useRef, useState }
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { STATE } from '@sabeel/shared';
 import { useListenerError } from '../liveQuery';
 import { Icon, type IconName } from '../icons';
 import { getTheme, spacing } from '../theme';
@@ -395,14 +396,9 @@ export function toneColour(tone: Tone): string {
   return TONE_COLOUR[tone];
 }
 
-/** A timesheet's state, in the same words and colours on every screen. */
+/** A timesheet's state, in the same words and colours on every screen: Reports' own (shared STATE). */
 export function sheetStatus(status: 'draft' | 'submitted' | 'approved' | 'rejected'): { label: string; tone: Tone } {
-  return {
-    draft: { label: 'Not submitted', tone: 'none' as const },
-    submitted: { label: 'Submitted', tone: 'waiting' as const },
-    approved: { label: 'Approved', tone: 'good' as const },
-    rejected: { label: 'Rejected', tone: 'fix' as const },
-  }[status];
+  return STATE[status];
 }
 
 /** A status word with its coloured dot. */
@@ -525,20 +521,6 @@ export function Chips<T extends string>({
           </Pressable>
         );
       })}
-    </View>
-  );
-}
-
-/**
- * The one number a screen is about — a total — large, with what it counts in
- * words under it. On the plain surface, not a raspberry block: the number is
- * the emphasis, and raspberry is kept for the main action.
- */
-export function StatTile({ value, caption }: { value: string; caption: string }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statCaption}>{caption}</Text>
     </View>
   );
 }
@@ -864,18 +846,6 @@ const styles = StyleSheet.create({
   pillOn: { backgroundColor: t.accent.base, borderColor: t.accent.base },
   pillText: { fontSize: 14, fontWeight: '600', color: t.text.secondary },
   pillTextOn: { color: t.accent.onAccent },
-  stat: {
-    backgroundColor: t.bg.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: t.border.subtle,
-    paddingVertical: spacing(5),
-    paddingHorizontal: spacing(4),
-    alignItems: 'center',
-    gap: spacing(1),
-  },
-  statValue: { fontSize: 36, fontWeight: '700', color: t.text.primary },
-  statCaption: { fontSize: 14, color: t.text.secondary, textAlign: 'center' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

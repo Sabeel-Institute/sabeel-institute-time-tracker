@@ -1,6 +1,8 @@
 // Native side of the CSV-save seam (web sibling: saveCsv.web.ts).
-// On Android there's no filesystem picker wired in v1 — managers run exports
-// from the website. Keep a clear message rather than a silent no-op.
+// The phone apps have no file picker wired in; managers download from the
+// website. A clear message rather than a silent no-op.
+export const CAN_SAVE_CSV = false;
+
 export async function saveCsv(_filename: string, _csv: string): Promise<string> {
-  return 'CSV export is available on the website. Open the site on a computer to download.';
+  return 'Downloads are on the website. Open the site on a computer to download.';
 }

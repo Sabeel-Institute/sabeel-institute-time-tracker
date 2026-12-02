@@ -13,3 +13,4 @@ export * from './help';
 export * from './timesheetReview';
 export * from './retry';
 export * from './approver';
+export * from './reportModel';

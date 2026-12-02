@@ -878,7 +878,7 @@ const gridLayout = (page) =>
   });
 
 // ---- The tour ---------------------------------------------------------------
-const ADMIN_SCREENS = 25;
+const ADMIN_SCREENS = 28;
 const MEMBER_SCREENS = 7;
 const MANAGER_SCREENS = 4;
 const PENDING_SCREENS = 1;
@@ -1178,11 +1178,47 @@ async function tourAdmin(tag, width) {
   await goBack(page);
   await vis(page.getByRole('tab', { name: 'Assigned to me', exact: true })).click();
 
+  /** Payroll: last month, where the sweep's weeks are, with what it is still waiting for. */
   await visit('reports', async () => {
     await tab(page, 'reports');
-    await tap(page, 'All time');
-    await vis(page.getByText('By person', { exact: true })).waitFor({ timeout: 25000 });
+    await vis(page.getByText(/^What \w+ is waiting for$/)).waitFor({ timeout: 25000 });
+    await vis(page.getByText('Rejected, back with the person', { exact: true })).waitFor();
   });
+  /** The download sheet: its kinds, the switch, and the file's first lines. */
+  await visit('reports-export', async () => {
+    await vis(page.getByRole('button', { name: 'Download for payroll', exact: true })).click();
+    await vis(sheet(page).getByText(/^hours-\d{4}-\d{2}-by-person\.csv$/)).waitFor({ timeout: 15000 });
+  });
+  await vis(sheet(page).getByRole('button', { name: 'Close', exact: true })).click();
+  await page.waitForTimeout(400);
+  /** One person's weeks, opened from their Payroll row. */
+  await visit('person-detail', async () => {
+    await vis(page.getByRole('button', { name: new RegExp(`^${MEMBER.name}: `) })).click();
+    await vis(page.getByRole('tab', { name: /^Not approved \(\d+\)$/ })).waitFor({ timeout: 25000 });
+  });
+  await goBack(page);
+  /** Hours: the weeks, the tiles, the chart and the breakdown. */
+  await visit('reports-hours', async () => {
+    await vis(page.getByRole('tab', { name: 'Hours', exact: true })).click();
+    await vis(page.getByText('Hours each week', { exact: true })).waitFor({ timeout: 25000 });
+    // The chart is what this screen is for: the shot shows it, not the filters above it.
+    await vis(page.getByTestId('hours-chart')).scrollIntoViewIfNeeded();
+  });
+  /** Choosing weeks: a sheet on a phone, the strip of weeks on a wide screen. */
+  await visit('reports-weeks', async () => {
+    const change = page.getByRole('button', { name: 'Change', exact: true }).filter({ visible: true });
+    if (await change.count()) {
+      await change.first().click();
+      await vis(sheet(page).getByText('Choose weeks', { exact: true })).waitFor({ timeout: 15000 });
+    } else {
+      await vis(page.getByRole('button', { name: /^All of \w+$/ })).last().click();
+      await vis(page.getByText('Choose the first week, then the last. Or choose a month for all of it.', { exact: true })).waitFor();
+    }
+  });
+  if (await sheet(page).count()) {
+    await vis(sheet(page).getByRole('button', { name: 'Close', exact: true })).click();
+    await page.waitForTimeout(400);
+  }
   /** The person filter: the longest list in the app, and the one that grows. */
   await visit('reports-picker', async () => {
     await tap(page, 'Everyone');
@@ -1191,12 +1227,6 @@ async function tourAdmin(tag, width) {
   });
   await tapInSheet(page, 'Everyone');
   await page.waitForTimeout(500);
-
-  await visit('person-detail', async () => {
-    await vis(page.getByText(MEMBER.name)).click();
-    await vis(page.getByText('Lifetime approved hours', { exact: true })).waitFor({ timeout: 25000 });
-  });
-  await goBack(page);
 
   await visit('activities', async () => {
     await more(page, 'Activities');
