@@ -23,6 +23,45 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-02 — Reports: Payroll and Hours — v0.35.0
+
+- Reports has two tabs. **Payroll** shows one month, last month by
+  default. It says whether every timesheet in the month is approved, and
+  lists by name each one that is not and what it is waiting for. Each person
+  has a line with their approved hours week by week, their total, and the
+  hours not approved yet beside it. **Download for payroll** gives a CSV, and
+  **Print** (on the website) prints the month's table.
+- **Hours** covers any run of weeks: a month, several months, or from the
+  second week of one month to the third of another. You choose them from a
+  strip on a computer or a sheet on a phone. It filters by person and
+  activity and shows the approved hours, the hours not approved yet, a full
+  week on average, and a chart of each week. It splits the hours by activity
+  and by person.
+- Tapping a person opens all their weeks, month by month, with each week's
+  state and what happened to it. **Not approved** narrows it to the weeks
+  someone still has to act on. **Print statement** and **Download CSV** are
+  there too.
+- Downloads offer one line per person, per person and week, per person and
+  activity, or every entry. They count approved hours only unless asked;
+  then the other hours go in a column of their own, and the file is named
+  "unofficial". The screen and the files are built from the same figures, so
+  they always agree.
+- The figures count approved hours only, as before. The hours not approved
+  yet stand beside them, never in them.
+
+Deploy in order:
+1. Functions: the new `reportWeeks` callable, which needs its public invoker
+   bound by hand (domain-restricted sharing). `exportCsv` now decides
+   approval the way the screens do, and adds a State column to the
+   unofficial file.
+2. Indexes: the timesheets (status, periodKey) index no longer serves any
+   query and is removed.
+3. Then web, Play and TestFlight, and publish the help films ("Reports" and
+   "Reopening a week" recorded again).
+
+Builds before 0.35.0 keep working, through `reportTotals`, so the version
+floor stays where it is.
+
 ### 2026-11-25 — Waiting weeks follow the approver — v0.34.0
 
 - A week waiting for approval now goes to whoever the person's approver is
