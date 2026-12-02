@@ -283,6 +283,21 @@ see `TODO.md`.
 
 ## Decision log
 
+- 2026-12-02 — **Reports by week: Payroll and Hours.** Reports answers two
+  questions, so it has two tabs: Payroll (one month, whether it is complete
+  and what it waits for, by name, and the file for payroll) and Hours (any run
+  of the app's own weeks, chosen as "the second week of October to the third
+  week of November"). The owner chose this from two designs drawn first as
+  artifacts. The headline is always approved hours, in decimal hours, with
+  hours not approved yet beside it; the "Include unapproved" switch is gone,
+  and only a CSV may include them, named `-unofficial`. One callable,
+  `reportWeeks`, returns every hour summed per person, week and activity with
+  each week's state, and the screens and the summary CSVs are sums over it in
+  `reportModel.ts`, so a file holds the screen's numbers. Left out on purpose:
+  pay rates and money (the app knows none), rankings, a bar colour for each
+  person or activity (unreadable past a handful), saved or emailed reports,
+  and pay periods other than calendar months (weeks are cut at months).
+
 - 2026-11-02 — **The sibling apps' look, tabs by role, and help films** (#74).
   The app takes Kanban's and the LMS's design language, with the same
   shared primitives in `app/src/components/ui.tsx`, and does nothing it did

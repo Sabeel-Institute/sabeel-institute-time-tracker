@@ -45,14 +45,6 @@
       "collectionGroup": "timesheets",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "status", "order": "ASCENDING" },
-        { "fieldPath": "periodKey", "order": "ASCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "timesheets",
-      "queryScope": "COLLECTION",
-      "fields": [
         { "fieldPath": "approverUid", "order": "ASCENDING" },
         { "fieldPath": "status", "order": "ASCENDING" }
       ]

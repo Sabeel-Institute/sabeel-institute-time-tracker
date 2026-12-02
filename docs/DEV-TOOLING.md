@@ -427,8 +427,8 @@ Beyond the flows themselves, the harness encodes:
   (`expectWeekShown`); Review timesheet steps weeks with its own arrows. More,
   and every picker, is a `role="dialog"`, and a More row is pressed inside it
   (`more`). A week's entries are the buttons named "<activity>, <times>. Edit
-  this entry." (`entryRow`), and the Reports total and the Lifetime hours
-  figure are read together with the words under them (`statTile`). A tab is
+  this entry." (`entryRow`), and a Reports figure is read together with the
+  words under it (`statTile`). A tab is
   pressed once the screen that saved has closed onto what it saves to, as a
   person does. The notification route
   (`/?screen=Timesheet&periodKey=…`) is what the checks of that route load,
@@ -447,7 +447,7 @@ can be shown not to have changed what its controls do:
 - **Reopen (admin)** on two screens. On the admin's own approved week (the
   Timesheet tab): one press, no question, and the week is a draft that saves
   an edit again. On another person's approved week, reached the way an admin
-  does (Reports, By person, View timesheets, Review timesheet): one press, no
+  does (Reports, their Payroll row, the week, Review timesheet): one press, no
   question, no sheet left on the server, the hours untouched, Add hours for
   them offered again, and the person's own Today no longer locked.
 - **Delete entry** asks first: declined, the entry is still there on the

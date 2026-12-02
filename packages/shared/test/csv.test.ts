@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { csvCell } from '../../src/reporting';
+import { csvCell } from '../src/report';
 
 describe('csvCell — CSV formula-injection guard (M4)', () => {
   it('prefixes a leading formula character with a single quote', () => {

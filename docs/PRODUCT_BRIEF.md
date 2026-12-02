@@ -14,7 +14,7 @@ Faisal is building a time-tracking platform (Android app + website) for Sabeel I
 | Platforms v1 | Android app + responsive website from **one Expo codebase** (react-native-web, PineTimeCompanion-style). No iOS, no EAS. |
 | Clock-in | Own device, anywhere; one active session per user; plus manual entry (start/end or duration) with activity + optional note. |
 | Timesheet review | Admins set the advisory minimum and maximum per entry and maximum per local day (defaults 3 minutes, 8 hours and 12 hours). A 12-hour auto-close also prompts review. Members and approvers confirm flagged timesheets once per action. A daily total is checked on the sheet whose period contains that day. Pending approvers see current thresholds and changes since the member’s review. Submission and approval verify the reviewed hours in a transaction, and only those callables write the review snapshots; approval freezes its own. Overlaps and running timers block submission and approval. |
-| Reporting | Dashboard totals, CSV export (person/activity/date filters), lifetime hours per person + printable statement. No email digests, no email at all in v1. |
+| Reporting | Two jobs, two tabs (decided 2026-12-02). **Payroll**: one month, whether every timesheet in it is approved and which are not, by name, everyone's approved hours week by week, and a CSV for payroll. **Hours**: any run of weeks (the app's own Sun–Sat, month-clipped weeks), for everyone or one person and one activity, with a chart of each week and the split by activity and by person. A person's name opens all their weeks, month by month, with each week's state, and a printable statement. The headline is always approved hours, in decimal hours; hours not approved yet stand beside it, never in it, and only a CSV can include them (in their own column, the file named `-unofficial`). No pay rates or money (the app knows none), no rankings, no saved or emailed reports. |
 | Usage reality | Everyone — managers included — primarily uses the phone app; the website is the occasional big-screen/printing surface. All manager screens are designed phone-first. |
 | Timezones | Entries are bucketed/displayed in **the timezone where the work happened** (captured per entry). A volunteer in Singapore logging Monday hours shows as Monday, 9am–5pm local — never shifted into the viewer's timezone. |
 | Repo | Private; GitHub Actions CI (light, fits free tier). |
@@ -132,9 +132,19 @@ running session (clock-out is never bricked).
 
 **Indexes** (`firestore.indexes.json`): `timeEntries (uid, dayKey DESC)`, `(activityId, dayKey DESC)`, `(uid, activityId, dayKey DESC)`, `(end, start)`; `activities (status, name)`; `timesheets (status, periodKey)`, `(approverUid, status)`, `(uid, periodKey)`, `(uid, status)`.
 
-**Reporting scope**: `reportTotals`/`exportCsv` filter entries through the
-approved-timesheet set (`${uid}_${periodKey}` membership) by default; `includeUnapproved`
-is an explicit manager opt-in and marks the CSV filename `_unofficial`.
+**Reporting scope**: Reports asks one callable, `reportWeeks`: every closed
+entry in a run of days summed per person, week and activity, approved or not,
+with every timesheet's state in that range, read in one transaction so an
+approval never vouches for hours it did not see. Everything Reports shows, and
+the summary CSVs, are sums over those rows in `packages/shared/src/reportModel.ts`,
+so a file holds exactly the screen's numbers. Hours belong to the week their
+day falls in, and a week counts as approved only through its own timesheet,
+whose stored days must be the week's: `functions/src/reporting.ts` decides this
+once for every report. `exportCsv` builds the one file the rows cannot (every
+entry, with times), filtered through the approved set unless
+`includeUnapproved`, which adds a State column and names the file
+`-unofficial`. `reportTotals` is what builds before v0.35.0 call; it goes once
+the update floor passes 0.35.0.
 
 ## Security rules (deny-by-default, tajweed style)
 
@@ -170,7 +180,7 @@ Not functions: profile creation (client create under rules), totals (aggregation
 - Timesheet: the month with a chip per week, the week day by day, Submit/Withdraw, the approver, Copy last week; tap an entry to edit it
 - More (`MoreSheet.tsx`, a sheet over the screen): Notifications, Help, Report a problem (one field and Send), the privacy policy, Sign out, the build; for managers People and Activities. The Approvals tab counts the timesheets waiting for the person; for an admin, More counts the accounts waiting
 - Help: the help films (`HELP_VIDEOS` in `@sabeel/shared`), a phone and a computer cut each, served from the help site
-- Manager: Approvals (the queue, Review timesheet), Reports (filters → CSV), PersonDetail (lifetime hours + printable statement — web print CSS), Activities (create/archive; admins delete archived ones), People (the list; a person's page sets their approver)
+- Manager: Approvals (the queue, Review timesheet), Reports (Payroll and Hours; downloads and printing on the website), PersonDetail (one person's weeks by month, each opening Review timesheet; printable statement), Activities (create/archive; admins delete archived ones), People (the list; a person's page sets their approver)
 - Admin: People also approves new accounts, and a person's page sets role, admin and active
 
 `packages/shared`: types, tz/dayKey/week-range helpers, `formatDuration`, entry validation mirroring the rules, collection-name and region constants.

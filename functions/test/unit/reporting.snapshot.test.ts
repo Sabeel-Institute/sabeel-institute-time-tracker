@@ -16,7 +16,9 @@ describe('official report snapshot', () => {
           end: 1, durationMinutes: atApproval ? 120 : 60, activityId: 'prep', activityName: 'Prep',
         }) }] };
         case 'timesheets': return { docs: atApproval
-          ? [{ id: 'member_2026-07-12', data: () => ({ toKey: '2026-07-18' }) }] : [] };
+          ? [{ id: 'member_2026-07-12', data: () => ({
+            uid: 'member', periodKey: '2026-07-12', toKey: '2026-07-18', status: 'approved',
+          }) }] : [] };
         case 'users': return { docs: [] };
       }
     };

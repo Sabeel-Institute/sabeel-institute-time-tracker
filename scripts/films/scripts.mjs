@@ -14,7 +14,7 @@
  * world.mjs's: Sara is a member whose hours Omar approves; Amina is the admin.
  * Weeks come from `t.world.weeks`, never from dates written here.
  */
-import { periodLabel } from '@sabeel/shared';
+import { dayKeyFor, deviceTimeZone, monthOf, monthTitle, periodLabel, weekLabel } from '@sabeel/shared';
 import { PEOPLE } from './world.mjs';
 
 /** The form's browser time box: 0 is From, 1 is To. */
@@ -49,8 +49,18 @@ async function openWeek(t, week) {
   await t.tap(pill);
 }
 
-/** The way back that every pushed screen's header carries: "<screen>, back". */
-const back = (t) => t.link(/,\s*back$/i);
+/**
+ * Payroll moved to the month `week` is in. It opens on last month, and the
+ * world's weeks are this month's or last month's depending on the day the film
+ * is recorded.
+ */
+async function payrollMonthOf(t, week) {
+  if (monthOf(week.fromKey) === monthOf(dayKeyFor(Date.now(), deviceTimeZone()))) await t.tap(t.btn('Next month'));
+}
+
+/** Payroll's grid on a computer, its cards on a phone. */
+const payrollPeople = (t) =>
+  t.page.locator('[data-testid="payroll-grid"], [data-testid="payroll-cards"]').filter({ visible: true }).first();
 
 /** Open a picker and choose from it, holding the list on screen long enough to read. */
 async function pick(t, field, option) {
@@ -592,53 +602,80 @@ export const FILMS = [
     start: '',
     steps: [
       {
-        say: "Reports is where you add up the hours. The pills at the top choose the period, from the last seven days to all time.",
+        say: "Reports has two tabs. Payroll is for paying people, one month at a time. Hours shows where the time went.",
         do: async (t) => {
           await t.tap(t.tabOf('reports'));
-          await t.highlight(pills(t, 'Period'));
+          await t.highlight(t.page.getByRole('tablist').filter({ has: t.page.getByRole('tab', { name: 'Payroll' }) }).first());
         },
       },
       {
-        say: "Let's look at the whole year. The big number is the total, and the line under it says exactly what it counts.",
+        say: "Step to the month you want with the arrows. The box at the top says whether the month is ready for payroll, and if it isn't, which timesheets it's still waiting for.",
         do: async (t) => {
-          await t.tap(t.radio('This year'));
-          await t.highlight(t.text(/^Approved hours, this year/));
+          await payrollMonthOf(t, t.world.weeks.PREV);
+          await t.highlight(t.page.getByTestId('payroll-readiness'));
         },
       },
       {
-        say: "Underneath, the same hours are split by activity and by person. Only approved weeks are counted, so these are the official figures.",
+        say: "Each one is named, with who has it. Tap one and its timesheet opens, so you can approve it or chase it up.",
+        do: (t) => t.highlight(t.btn(/^Yusuf Khan, .*Submitted\. Open the timesheet\.$/)),
+      },
+      {
+        say: "Underneath are everyone's approved hours, week by week. Approved weeks are plain. Anything coloured still needs someone.",
+        do: (t) => t.highlight(payrollPeople(t)),
+      },
+      {
+        say: "Download for payroll makes a spreadsheet. One line a person is what most payroll systems want, and you can see the first lines before you download.",
         do: async (t) => {
-          await t.highlight(t.text('By activity'));
-          await t.highlight(t.text('By person'));
+          await t.tap(t.btn('Download for payroll'));
+          await t.highlight(t.radio('Person'));
+          await t.tap(t.btn('Download CSV'));
+          await t.highlight(t.text(/^Downloaded /));
         },
       },
       {
-        say: "Tap a person to see their lifetime hours: everything they've ever had approved, activity by activity.",
+        say: "Now the Hours tab. It adds up any run of weeks, for everyone or for one person.",
         do: async (t) => {
-          await t.tap(t.btn(/^Sara Malik, /));
-          await t.highlight(t.text('Lifetime approved hours'));
+          await t.tap(t.btn('Close'));
+          await t.tap(t.page.getByRole('tab', { name: 'Hours', exact: true }));
         },
       },
       {
-        say: "On the website, Print statement makes a tidy summary you can print or save as a PDF, for anyone who needs proof of their hours.",
+        say: "Tap Change to choose the weeks: the first week, then the last, or a month's name for all of it. The common choices are at the top.",
+        cut: 'phone',
+        do: async (t) => {
+          await t.tap(t.btn('Change'));
+          await t.tap(t.radio('Last 4 weeks'));
+          await t.tap(t.btn('Show these weeks'));
+        },
+      },
+      {
+        say: "Choose the weeks in the strip: the first week, then the last, or a month's name for all of it. The common choices are above it.",
+        cut: 'computer',
+        do: (t) => t.tap(t.radio('Last 4 weeks')),
+      },
+      {
+        say: "The big number only ever counts approved hours. Hours still waiting are shown beside it, never added in.",
+        do: (t) => t.highlight(t.text('not approved yet, not counted')),
+      },
+      {
+        say: "The chart shows each week. Tap a bar to see its figures.",
+        do: (t) => t.highlight(t.page.getByTestId('hours-chart')),
+      },
+      {
+        say: "Tap a person to see every week they have, month by month, and what happened to each one.",
+        do: async (t) => {
+          if (await t.page.getByRole('tab', { name: 'By person', exact: true }).isVisible()) {
+            await t.tap(t.page.getByRole('tab', { name: 'By person', exact: true }));
+          }
+          await t.tap(t.btn(/^Sara Malik, .*Show their weeks\.$/));
+          await t.highlight(t.page.getByTestId('person-months'));
+        },
+      },
+      {
+        say: "On the website, Print statement makes a tidy summary of their approved hours, to print or save as a PDF.",
         do: async (t) => {
           await t.tap(t.btn('Print statement'));
           await t.wait(800);
-        },
-      },
-      {
-        say: "Back on Reports, the Person and Activity boxes narrow things down. Pick Sara, and every figure is just Sara's.",
-        do: async (t) => {
-          await t.tap(back(t));
-          await pick(t, t.text('Everyone'), 'Sara Malik');
-          await t.highlight(t.text(/^Approved hours, this year, Sara Malik/));
-        },
-      },
-      {
-        say: "Export CSV saves what you're looking at as a spreadsheet, ready to open in Excel or Google Sheets.",
-        do: async (t) => {
-          await t.tap(t.btn('Export CSV'));
-          await t.highlight(t.text(/^Downloaded /));
         },
       },
     ],
@@ -792,20 +829,20 @@ export const FILMS = [
         do: (t) => t.tap(t.tabOf('reports')),
       },
       {
-        say: "Choose All time, so every approved week counts, and the people with approved hours are listed underneath.",
-        do: (t) => t.tap(t.radio('All time')),
+        say: "Payroll lists everyone with hours in the month. Step to the month the week is in, and tap the person's name.",
+        do: async (t) => {
+          await payrollMonthOf(t, t.world.weeks.PREV2);
+          await t.tap(t.btn(/^Yusuf Khan: /));
+        },
       },
       {
-        say: "Find the person whose week needs changing in the list, and tap their name.",
-        do: (t) => t.tap(t.btn(/^Yusuf Khan, /)),
-      },
-      {
-        say: "Their page shows their lifetime hours. To get to their weeks, tap View timesheets.",
-        do: (t) => t.tap(t.btn('View timesheets')),
-      },
-      {
-        say: "It opens on the current week, so step back with the arrow until you reach the approved one.",
-        do: (t) => t.tap(t.btn('Previous week'), { times: 2 }),
+        say: "Their page lists every week they have, month by month. Tap the approved one to open it.",
+        do: async (t) => {
+          const week = t.world.weeks.PREV2;
+          const row = t.btn(`${weekLabel(week)}, Approved. Open the timesheet.`);
+          if (!(await row.isVisible())) await t.tap(t.btn(new RegExp(`^${monthTitle(monthOf(week.fromKey))}, `)));
+          await t.tap(row);
+        },
       },
       {
         say: "Here's the approved week. Tap Reopen, and it goes back to Not submitted, so it can be changed again.",

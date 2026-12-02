@@ -113,7 +113,7 @@ name: Rules, clock in and out, and the tabs
     file: ci-tools/tap-until.yaml
     env:
       TARGET: "Reports"
-      EXPECT: "Approved hours"
+      EXPECT: "Payroll"
       SECONDS: 30
 - runFlow:
     file: ci-tools/tap-until.yaml

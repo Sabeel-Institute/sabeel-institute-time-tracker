@@ -14,6 +14,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { dayKeyFor, deviceTimeZone, monthOf } from '@sabeel/shared';
 import films from './films/films.mjs';
 import { PEOPLE } from './films/world.mjs';
 
@@ -46,6 +47,11 @@ function notificationPermission(permission) {
   } catch {
     // No Notification here: nothing reads it either.
   }
+}
+
+/** Payroll moved to the month `week` is in: it opens on last month. */
+async function payrollMonthOf(s, week) {
+  if (monthOf(week.fromKey) === monthOf(dayKeyFor(Date.now(), deviceTimeZone()))) await s.tap(s.btn('Next month'));
 }
 
 /** What a shot's `do` gets: the page, the world, and the moves the shots share. */
@@ -247,14 +253,37 @@ const SHOTS = [
     },
   },
   { name: 'activities', as: PEOPLE.omar.email, do: (s) => s.more('Activities').then(() => s.see(s.text(/^Archived/i))) },
-  // All time, so the hours the world approved are counted whatever today's date.
+  // Payroll on the month of last week, where Yusuf's and Sara's weeks are waiting.
   {
     name: 'reports',
     as: PEOPLE.omar.email,
     do: async (s) => {
       await s.tab('reports');
-      await s.tap(s.radio('All time'));
-      await s.see(s.text(/^By activity$/i));
+      await payrollMonthOf(s, s.world.weeks.PREV);
+      await s.see(s.text(/^What \w+ is waiting for$/));
+    },
+  },
+  {
+    name: 'reports-download',
+    as: PEOPLE.omar.email,
+    do: async (s) => {
+      await s.tab('reports');
+      await payrollMonthOf(s, s.world.weeks.PREV);
+      await s.tap(s.btn('Download for payroll'));
+      await s.see(s.text(/^hours-\d{4}-\d{2}-by-person\.csv$/));
+    },
+  },
+  // The last four weeks: the world's approved and waiting weeks, whatever today's date.
+  {
+    name: 'reports-hours',
+    as: PEOPLE.omar.email,
+    do: async (s) => {
+      await s.tab('reports');
+      await s.tap(s.page.getByRole('tab', { name: 'Hours', exact: true }));
+      await s.tap(s.btn('Change'));
+      await s.tap(s.radio('Last 4 weeks'));
+      await s.tap(s.btn('Show these weeks'));
+      await s.see(s.text('Hours each week'));
     },
   },
   {
@@ -262,10 +291,9 @@ const SHOTS = [
     as: PEOPLE.omar.email,
     do: async (s) => {
       await s.tab('reports');
-      await s.tap(s.radio('All time'));
-      await s.scrollTo(s.text(/^By person$/i));
-      await s.tap(s.text('Sara Malik'));
-      await s.see(s.text('Lifetime hours'));
+      await payrollMonthOf(s, s.world.weeks.PREV);
+      await s.tap(s.btn(/^Sara Malik: /));
+      await s.see(s.page.getByRole('tab', { name: /^Not approved \(\d+\)$/ }));
     },
   },
   // Part 3: admins.
