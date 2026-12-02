@@ -206,7 +206,7 @@ describe('withEveryone', () => {
   it('keeps the hours of an account no longer listed', () => {
     const people = withEveryone([AMINA], DATA);
     expect(people.map((p) => p.uid).sort()).toEqual(['amina', 'omar', 'sara']);
-    expect(people.find((p) => p.uid === 'omar')).toMatchObject({ name: 'Removed account', active: false });
+    expect(people.find((p) => p.uid === 'omar')).toMatchObject({ name: 'Removed account omar', active: false });
   });
 });
 
@@ -233,6 +233,15 @@ describe('payroll', () => {
     expect(p.expectedWeeks).toBe(9);
     expect(readiness(p)).toMatchObject({ tone: 'waiting', headline: '3 timesheets not approved yet' });
     expect(readiness(p).subline).toMatch(/^6 of 9 timesheets in November are approved\./);
+  });
+  it('is not held up by weeks only someone who can no longer sign in could send or fix', () => {
+    const left = PEOPLE.map((x) => (x.uid === 'sara' ? { ...x, active: false } : x));
+    const q = payroll(index, left, '2026-11', TODAY);
+    expect(q.open.map((o) => `${o.person.uid} ${o.cell.state}`)).toEqual(['omar submitted']);
+    expect(q.pending).toBe(p.pending); // still not approved, so still beside the total
+    // A removed account's week already with an approver still waits for them.
+    const gone = payroll(index, withEveryone(PEOPLE.filter((x) => x.uid !== 'omar'), DATA), '2026-11', TODAY);
+    expect(gone.open.map((o) => `${o.person.uid} ${o.cell.state}`)).toContain('omar submitted');
   });
   it('says a month still going is still going, and a finished one is ready', () => {
     expect(readiness(payroll(index, PEOPLE, '2026-12', TODAY)).headline).toBe('December is still going');
@@ -324,6 +333,7 @@ describe('the files', () => {
   it('is named for the month, the kind, and whether it is official', () => {
     expect(exportFileName('2026-11-01', '2026-11-30', 'person', false)).toBe('hours-2026-11-by-person.csv');
     expect(exportFileName('2026-10-04', '2026-11-21', 'week', true)).toBe('hours-2026-10-04-to-2026-11-21-by-week-unofficial.csv');
+    expect(exportFileName('2026-11-01', '2026-11-30', 'week', true, 'Zoë Abdul-Rahman')).toBe('hours-2026-11-zoe-abdul-rahman-by-week-unofficial.csv');
   });
 });
 

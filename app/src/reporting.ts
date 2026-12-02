@@ -15,10 +15,9 @@ import type { UserRow } from './users';
 const exportCsvFn = httpsCallable<ReportFilter, { csv: string; filename: string }>(functions, 'exportCsv');
 const reportWeeksFn = httpsCallable<ReportWeeksRequest, ReportWeeks>(functions, 'reportWeeks');
 
-/** Every entry in the filter, one line each: the only file the server builds. */
-export async function fetchCsv(filter: ReportFilter): Promise<{ csv: string; filename: string }> {
-  const res = await exportCsvFn(filter);
-  return res.data;
+/** Every entry in the filter, one line each: the only file the server builds. It is named here, like the others. */
+export async function fetchCsv(filter: ReportFilter): Promise<string> {
+  return (await exportCsvFn(filter)).data.csv;
 }
 
 // The last answer for each request, shown at once when Reports asks again

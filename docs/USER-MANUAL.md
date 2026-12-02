@@ -462,7 +462,9 @@ Hours in Reports are decimal, as payroll systems want them: **7.25** is
 - **Ready or not** — the box at the top says whether every timesheet in the
   month is approved. If not, it says how many are not, and lists each by name:
   submitted and with whom since when, rejected and why, or not submitted. Tap
-  one to open that timesheet. A month that is still going says so.
+  one to open that timesheet. A month that is still going says so. Hours a
+  disabled or removed account never sent, or never fixed, do not hold a month
+  up: nobody else can send them, so they stay "not approved yet".
 - **Everyone's weeks** — a line for each person with hours that month, a cell
   for each week, their approved total and the hours not approved yet. Approved
   weeks are plain; a week that still needs someone is coloured and says what

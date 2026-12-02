@@ -7,6 +7,7 @@ import {
   summaryCsv,
   type ExportKind,
   type ExportScope,
+  type ReportPerson,
 } from '@sabeel/shared';
 import { Sheet } from '../../components/Sheet';
 import { Button, ErrorText, Notice, SwitchRow } from '../../components/ui';
@@ -29,7 +30,7 @@ export function ExportSheet({
   onClose,
   title,
   scope,
-  uid,
+  person,
   pendingMinutes,
 }: {
   visible: boolean;
@@ -37,7 +38,7 @@ export function ExportSheet({
   title: string;
   scope: Omit<ExportScope, 'pending'>;
   /** The one person the screen is narrowed to, if any. */
-  uid: string | null;
+  person: ReportPerson | null;
   /** Hours in the scope not approved yet: what a file without them leaves out. */
   pendingMinutes: number;
 }) {
@@ -47,7 +48,7 @@ export function ExportSheet({
   const [error, setError] = useState<string | null>(null);
 
   const span = { fromKey: scope.weeks[0].fromKey, toKey: scope.weeks[scope.weeks.length - 1].toKey };
-  const file = exportFileName(span.fromKey, span.toKey, kind, pending);
+  const file = exportFileName(span.fromKey, span.toKey, kind, pending, person?.name);
   const csv = useMemo(
     () => (visible && kind !== 'entry' ? summaryCsv(kind, { ...scope, pending }) : null),
     [visible, kind, scope, pending],
@@ -65,11 +66,11 @@ export function ExportSheet({
       }
       const all = await fetchCsv({
         ...span,
-        ...(uid ? { uid } : {}),
+        ...(person ? { uid: person.uid } : {}),
         ...(scope.activityId ? { activityId: scope.activityId } : {}),
         ...(pending ? { includeUnapproved: true } : {}),
       });
-      setStatus(await saveCsv(all.filename, all.csv));
+      setStatus(await saveCsv(file, all));
     } catch (e) {
       setError((e as Error).message);
     }

@@ -228,9 +228,14 @@ export function isPending(state: WeekState): boolean {
   return state === 'submitted' || state === 'rejected' || state === 'draft' || state === 'open';
 }
 
-/** A finished week that still needs someone to act before its month is complete. */
-export function isBlocking(state: WeekState): boolean {
-  return state === 'submitted' || state === 'rejected' || state === 'draft';
+/**
+ * A finished week that still needs someone to act before its month is
+ * complete. Only its person can send or fix a week, so one who may no longer
+ * sign in (disabled, or removed) holds nothing up but a week already with an
+ * approver; their other hours stay "not approved yet".
+ */
+export function isBlocking(state: WeekState, active: boolean): boolean {
+  return state === 'submitted' || (active && (state === 'rejected' || state === 'draft'));
 }
 
 export interface Cell {
@@ -259,7 +264,8 @@ export function withEveryone(people: ReportPerson[], data: ReportWeeks): ReportP
   for (const s of data.sheets) if (!known.has(s.uid)) extra.add(s.uid);
   return [
     ...people,
-    ...[...extra].map((uid) => ({ uid, name: 'Removed account', email: '', joinedKey: null, active: false })),
+    // Told apart by the start of their id, so two never read as one in a file.
+    ...[...extra].map((uid) => ({ uid, name: `Removed account ${uid.slice(0, 6)}`, email: '', joinedKey: null, active: false })),
   ];
 }
 
@@ -426,7 +432,7 @@ export function payroll(index: ReportIndex, people: ReportPerson[], month: strin
         approved += c.minutes;
         approvedWeeks++;
       } else if (isPending(c.state)) pending += c.minutes;
-      if (isBlocking(c.state)) open.push({ person, week, cell: c });
+      if (isBlocking(c.state, person.active)) open.push({ person, week, cell: c });
       return c;
     });
     return { person, cells, approved, pending };
@@ -573,7 +579,7 @@ export function personMonths(index: ReportIndex, person: ReportPerson, months: s
         weeks,
         approved: weeks.reduce((a, w) => a + (w.cell.state === 'approved' ? w.cell.minutes : 0), 0),
         pending: weeks.reduce((a, w) => a + (isPending(w.cell.state) ? w.cell.minutes : 0), 0),
-        openCount: weeks.filter((w) => isBlocking(w.cell.state)).length,
+        openCount: weeks.filter((w) => isBlocking(w.cell.state, person.active)).length,
       };
     })
     .filter((m) => m.weeks.length > 0);
@@ -664,13 +670,20 @@ export function summaryCsv(kind: Exclude<ExportKind, 'entry'>, s: ExportScope): 
 }
 
 /**
- * The file's name: the month or the days, the kind, and "unofficial" when it
- * holds hours nobody has approved. 'hours-2026-11-by-person.csv'.
+ * The file's name: the month or the days, the one person it is about if any,
+ * the kind, and "unofficial" when it holds hours nobody has approved.
+ * 'hours-2026-11-by-person.csv', 'hours-2026-11-sara-malik-by-week-unofficial.csv'.
  */
-export function exportFileName(fromKey: string, toKey: string, kind: ExportKind, unofficial: boolean): string {
+export function exportFileName(fromKey: string, toKey: string, kind: ExportKind, unofficial: boolean, who?: string): string {
   const whole = monthDays(monthOf(fromKey));
   const span = monthOf(fromKey) === monthOf(toKey) && fromKey === whole.fromKey && toKey === whole.toKey
     ? monthOf(fromKey)
     : `${fromKey}-to-${toKey}`;
-  return `hours-${span}-by-${kind}${unofficial ? '-unofficial' : ''}.csv`;
+  const name = who
+    ?.normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `hours-${span}${name ? `-${name}` : ''}-by-${kind}${unofficial ? '-unofficial' : ''}.csv`;
 }

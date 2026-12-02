@@ -335,7 +335,7 @@ export function HoursTab({
           onClose={() => setExporting(false)}
           title={`Download these hours, ${words.dates}`}
           scope={exportScope}
-          uid={personUid}
+          person={person ?? null}
           pendingMinutes={sum.pending}
         />
       ) : null}

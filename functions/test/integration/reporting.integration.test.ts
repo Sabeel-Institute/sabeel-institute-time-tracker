@@ -2,7 +2,7 @@ import { describe, it, beforeAll, beforeEach, expect } from 'vitest';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { buildCsv, computeTotals, computeWeeks } from '../../src/reporting';
-import { EMULATOR_PROJECT_ID } from '@sabeel/shared';
+import { addDays, dayKeyFor, EMULATOR_PROJECT_ID, periodKeyFor, periodRangeFor } from '@sabeel/shared';
 
 const T = (dayKey: string, hhmmUTC: string) => {
   const [y, m, d] = dayKey.split('-').map(Number);
@@ -235,6 +235,21 @@ describe('buildCsv', () => {
       includeUnapproved: true,
     });
     expect(unofficial).toContain('2026-07-20');
+  });
+
+  it('marks this week in progress and leaves out weeks to come, as the screens do', async () => {
+    const today = dayKeyFor(Date.now(), 'UTC');
+    const later = addDays(periodRangeFor(periodKeyFor(today)).toKey, 1);
+    const entry = (dayKey: string, note: string) => ({
+      uid: 'bob', activityId: 'tut', activityName: 'Tutoring', start: T(dayKey, '09:00'), end: T(dayKey, '10:00'),
+      durationMinutes: 60, timeZone: 'UTC', dayKey, periodKey: periodKeyFor(dayKey), source: 'manual', note,
+      createdAt: 1, updatedAt: 1,
+    });
+    await getFirestore().collection('timeEntries').add(entry(today, 'this week'));
+    await getFirestore().collection('timeEntries').add(entry(later, 'next week'));
+    const csv = await buildCsv({ uid: 'bob', fromKey: today, toKey: later, includeUnapproved: true });
+    expect(csv.split('\n').find((l) => l.includes('this week'))?.endsWith(',In progress')).toBe(true);
+    expect(csv).not.toContain('next week');
   });
 
   it('says each entry’s week’s state in a last column only when it holds unapproved hours', async () => {

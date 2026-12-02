@@ -213,7 +213,7 @@ export function PayrollTab({
               onClose={() => setExporting(false)}
               title={`Download for payroll, ${monthTitle(month)}`}
               scope={scope}
-              uid={null}
+              person={null}
               pendingMinutes={model.p.pending}
             />
           ) : null}

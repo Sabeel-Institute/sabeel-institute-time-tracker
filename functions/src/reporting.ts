@@ -3,6 +3,8 @@ import { getFirestore, type Query } from 'firebase-admin/firestore';
 import {
   addDays,
   csvCell,
+  dayKeyFor,
+  entryDisplayTimeZone,
   exportFileName,
   isDayKey,
   periodKeyFor,
@@ -18,6 +20,7 @@ import {
   type TimeEntryDoc,
   type TimesheetDoc,
   type TimesheetStatus,
+  type WeekState,
 } from '@sabeel/shared';
 import { requireManagerOrAdmin } from './auth';
 import { guarded, sentryDsn } from './sentry';
@@ -75,8 +78,20 @@ function entriesQuery(input: ReportFilter): Query {
 
 interface ReportedEntry {
   entry: TimeEntryDoc;
-  /** Its week's timesheet, or null when nobody submitted it. */
-  status: TimesheetStatus | null;
+  /** Its week's state, as Reports shows it. */
+  state: WeekState;
+}
+
+/**
+ * The state of an entry's week, the way the screens decide it: its timesheet's,
+ * else in progress while the week is still going where the work happened, else
+ * not submitted. Null for a week still to come, which no report shows.
+ */
+function weekState(entry: TimeEntryDoc, status: TimesheetStatus | undefined, now: number): WeekState | null {
+  if (status) return status;
+  const week = periodKeyFor(entry.dayKey);
+  const thisWeek = periodKeyFor(dayKeyFor(now, entryDisplayTimeZone(entry.timeZone)));
+  return week === thisWeek ? 'open' : week > thisWeek ? null : 'draft';
 }
 
 /**
@@ -93,11 +108,15 @@ async function reportEntries(input: ReportFilter): Promise<ReportedEntry[]> {
         .filter(speaksForItsWeek)
         .map((t) => [`${t.uid}_${t.periodKey}`, t.status]),
     );
-    return hours.docs
-      .map((doc) => doc.data() as TimeEntryDoc)
-      .filter((entry) => entry.end !== null)
-      .map((entry) => ({ entry, status: status.get(weekOf(entry.uid, entry.dayKey)) ?? null }))
-      .filter((r) => input.includeUnapproved === true || r.status === 'approved');
+    const now = Date.now();
+    const out: ReportedEntry[] = [];
+    for (const doc of hours.docs) {
+      const entry = doc.data() as TimeEntryDoc;
+      if (entry.end === null) continue;
+      const state = weekState(entry, status.get(weekOf(entry.uid, entry.dayKey)), now);
+      if (state === 'approved' || (state !== null && input.includeUnapproved === true)) out.push({ entry, state });
+    }
+    return out;
   }, { readOnly: true });
 }
 
@@ -123,9 +142,9 @@ export async function buildCsv(input: ReportFilter): Promise<string> {
   );
 
   const lines = [[...REPORT_COLUMNS, ...(withState ? ['State'] : [])].map(csvCell).join(',')];
-  for (const { entry, status } of rows) {
+  for (const { entry, state: week } of rows) {
     const person = people.get(entry.uid) ?? { name: entry.uid, email: '' };
-    const state = withState ? [STATE[status ?? 'draft'].label] : [];
+    const state = withState ? [STATE[week].label] : [];
     lines.push([...reportRow(entry, person), ...state].map(csvCell).join(','));
   }
   return lines.join('\n');

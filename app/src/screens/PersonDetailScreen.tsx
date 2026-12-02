@@ -116,12 +116,12 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
   };
   const download = async () => {
     const csv = summaryCsv('week', { index: model.index, people: [person], weeks: model.weeks, activityId: null, pending: true, activityName });
-    const file = exportFileName(model.weeks[0].fromKey, model.weeks[model.weeks.length - 1].toKey, 'week', true);
+    const file = exportFileName(model.weeks[0].fromKey, model.weeks[model.weeks.length - 1].toKey, 'week', true, person.name);
     setStatus(await saveCsv(file, csv));
   };
 
   const shown = model.months
-    .map((m) => ({ ...m, weeks: onlyOpen ? m.weeks.filter((w) => isBlocking(w.cell.state)) : m.weeks }))
+    .map((m) => ({ ...m, weeks: onlyOpen ? m.weeks.filter((w) => isBlocking(w.cell.state, person.active)) : m.weeks }))
     .filter((m) => m.weeks.length > 0);
 
   return (
