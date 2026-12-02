@@ -67,7 +67,8 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
     activities?.find((a) => a.id === id)?.name ?? data?.activityNames[id] ?? 'Removed activity';
 
   const model = useMemo(() => {
-    if (!data) return null;
+    // The person's join day decides which early weeks are theirs: wait for it.
+    if (!data || !people) return null;
     const index = indexReport(data);
     let first = thisMonth;
     for (const [, periodKey] of data.hours) if (monthOf(periodKey) < first) first = monthOf(periodKey);
@@ -76,7 +77,7 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
     const months = monthsBetween(first, thisMonth);
     const weeks = weeksOfMonths(first, thisMonth, todayKey).filter((w) => !w.future);
     return { index, weeks, months: personMonths(index, person, months, todayKey) };
-  }, [data, person, thisMonth, todayKey]);
+  }, [data, people, person, thisMonth, todayKey]);
 
   if (!model) {
     return (

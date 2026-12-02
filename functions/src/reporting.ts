@@ -9,6 +9,7 @@ import {
   periodRangeFor,
   REPORT_COLUMNS,
   reportRow,
+  STATE,
   type ReportFilter,
   type ReportSheet,
   type ReportWeeks,
@@ -16,6 +17,7 @@ import {
   type Totals,
   type TimeEntryDoc,
   type TimesheetDoc,
+  type TimesheetStatus,
 } from '@sabeel/shared';
 import { requireManagerOrAdmin } from './auth';
 import { guarded, sentryDsn } from './sentry';
@@ -37,17 +39,26 @@ function validate(data: unknown): ReportFilter {
   };
 }
 
+/** Everyone's, or one person's, timesheets for the weeks that overlap a run of days. */
+function sheetsQuery(range: { fromKey: string; toKey: string; uid?: string }): Query {
+  let q: Query = getFirestore().collection('timesheets');
+  if (range.uid) q = q.where('uid', '==', range.uid);
+  return q.where('periodKey', '>=', periodKeyFor(range.fromKey)).where('periodKey', '<=', range.toKey);
+}
+
 /**
- * Ids (`${uid}_${periodKey}`) of APPROVED timesheets whose period overlaps the
- * inclusive [fromKey, toKey] dayKey range. Periods span at most 7 days, so a
- * period overlapping the range must start no earlier than fromKey-6.
+ * A timesheet speaks for its week only when it covers the whole of it. One
+ * whose stored days are not its period's (an old sheet) never vouches for
+ * hours it did not cover: its week reads as not submitted, which puts it in
+ * front of someone, rather than as approved. Every report decides this here.
  */
-function approvedPeriodsQuery(fromKey: string, toKey: string): Query {
-  return getFirestore()
-    .collection('timesheets')
-    .where('status', '==', 'approved')
-    .where('periodKey', '>=', addDays(fromKey, -6))
-    .where('periodKey', '<=', toKey);
+function speaksForItsWeek(t: TimesheetDoc): boolean {
+  return t.toKey === periodRangeFor(t.periodKey).toKey;
+}
+
+/** `${uid}_${periodKey}` of the week a day belongs to: how hours meet their timesheet. */
+function weekOf(uid: string, dayKey: string): string {
+  return `${uid}_${periodKeyFor(dayKey)}`;
 }
 
 /** Build the filtered, dayKey-ordered query shared by the CSV export and totals. */
@@ -62,37 +73,44 @@ function entriesQuery(input: ReportFilter): Query {
   return q;
 }
 
-/**
- * Official reports read the hours and their approvals at the same point in
- * time. Otherwise a concurrent edit and approval can certify an older set.
- */
-async function reportEntries(input: ReportFilter): Promise<TimeEntryDoc[]> {
-  const db = getFirestore();
-  const entries = entriesQuery(input);
-  const closedRows = (docs: { data(): unknown }[]) => docs
-    .map((doc) => doc.data() as TimeEntryDoc)
-    .filter((entry) => entry.end !== null);
-  if (input.includeUnapproved) return closedRows((await entries.get()).docs);
+interface ReportedEntry {
+  entry: TimeEntryDoc;
+  /** Its week's timesheet, or null when nobody submitted it. */
+  status: TimesheetStatus | null;
+}
 
-  return db.runTransaction(async (tx) => {
-    const [hours, sheets] = await Promise.all([
-      tx.get(entries),
-      tx.get(approvedPeriodsQuery(input.fromKey, input.toKey)),
-    ]);
-    const approved = new Map(sheets.docs.map((doc) => [doc.id, (doc.data() as TimesheetDoc).toKey]));
-    return closedRows(hours.docs).filter((entry) => {
-      const toKey = approved.get(entry.uid + '_' + entry.periodKey);
-      return toKey !== undefined && entry.dayKey >= entry.periodKey && entry.dayKey <= toKey;
-    });
+/**
+ * Closed entries with their week's state, approved ones only unless asked.
+ * The hours and their approvals are read at the same point in time; otherwise
+ * a concurrent edit and approval can certify an older set.
+ */
+async function reportEntries(input: ReportFilter): Promise<ReportedEntry[]> {
+  return getFirestore().runTransaction(async (tx) => {
+    const [hours, sheets] = await Promise.all([tx.get(entriesQuery(input)), tx.get(sheetsQuery(input))]);
+    const status = new Map(
+      sheets.docs
+        .map((doc) => doc.data() as TimesheetDoc)
+        .filter(speaksForItsWeek)
+        .map((t) => [`${t.uid}_${t.periodKey}`, t.status]),
+    );
+    return hours.docs
+      .map((doc) => doc.data() as TimeEntryDoc)
+      .filter((entry) => entry.end !== null)
+      .map((entry) => ({ entry, status: status.get(weekOf(entry.uid, entry.dayKey)) ?? null }))
+      .filter((r) => input.includeUnapproved === true || r.status === 'approved');
   }, { readOnly: true });
 }
 
-/** Closed entries (approved-only unless asked otherwise) → CSV, times rendered
- *  in each entry's own timezone. People show as name + email, never raw uids. */
+/**
+ * Closed entries (approved-only unless asked otherwise) → CSV, times rendered
+ * in each entry's own timezone. People show as name + email, never raw uids.
+ * With the hours not approved yet, a last column says each entry's week's state.
+ */
 export async function buildCsv(input: ReportFilter): Promise<string> {
   const rows = await reportEntries(input);
+  const withState = input.includeUnapproved === true;
 
-  const uids = [...new Set(rows.map((e) => e.uid))];
+  const uids = [...new Set(rows.map((r) => r.entry.uid))];
   const people = new Map<string, { name: string; email: string }>();
   await Promise.all(
     uids.map(async (uid) => {
@@ -104,10 +122,11 @@ export async function buildCsv(input: ReportFilter): Promise<string> {
     }),
   );
 
-  const lines = [REPORT_COLUMNS.map(csvCell).join(',')];
-  for (const e of rows) {
-    const person = people.get(e.uid) ?? { name: e.uid, email: '' };
-    lines.push(reportRow(e, person).map(csvCell).join(','));
+  const lines = [[...REPORT_COLUMNS, ...(withState ? ['State'] : [])].map(csvCell).join(',')];
+  for (const { entry, status } of rows) {
+    const person = people.get(entry.uid) ?? { name: entry.uid, email: '' };
+    const state = withState ? [STATE[status ?? 'draft'].label] : [];
+    lines.push([...reportRow(entry, person), ...state].map(csvCell).join(','));
   }
   return lines.join('\n');
 }
@@ -118,7 +137,7 @@ export async function buildCsv(input: ReportFilter): Promise<string> {
  * it are installed (remove it once the update floor passes 0.35.0).
  */
 export async function computeTotals(input: ReportFilter): Promise<Totals> {
-  const rows = await reportEntries(input);
+  const rows = (await reportEntries(input)).map((r) => r.entry);
 
   const act = new Map<string, { activityName: string; minutes: number }>();
   const per = new Map<string, number>();
@@ -180,27 +199,22 @@ function validateWeeks(data: unknown): ReportWeeksRequest {
 export async function computeWeeks(input: ReportWeeksRequest): Promise<ReportWeeks> {
   const db = getFirestore();
   let entries: Query = db.collection('timeEntries');
-  let sheets: Query = db.collection('timesheets');
-  if (input.uid) {
-    entries = entries.where('uid', '==', input.uid);
-    sheets = sheets.where('uid', '==', input.uid);
-  }
+  if (input.uid) entries = entries.where('uid', '==', input.uid);
   entries = entries.where('dayKey', '>=', input.fromKey).where('dayKey', '<=', input.toKey);
-  sheets = sheets
-    .where('periodKey', '>=', periodKeyFor(input.fromKey))
-    .where('periodKey', '<=', input.toKey);
 
   return db.runTransaction(async (tx) => {
-    const [hourDocs, sheetDocs] = await Promise.all([tx.get(entries), tx.get(sheets)]);
+    const [hourDocs, sheetDocs] = await Promise.all([tx.get(entries), tx.get(sheetsQuery(input))]);
     const sums = new Map<string, [string, string, string, number]>();
     const activityNames: Record<string, string> = {};
     for (const doc of hourDocs.docs) {
       const e = doc.data() as TimeEntryDoc;
       if (e.end === null) continue;
-      const key = `${e.uid}\u0000${e.periodKey}\u0000${e.activityId}`;
+      // The week its day falls in, which is the week Reports shows it in.
+      const periodKey = periodKeyFor(e.dayKey);
+      const key = `${e.uid}\u0000${periodKey}\u0000${e.activityId}`;
       const row = sums.get(key);
       if (row) row[3] += e.durationMinutes ?? 0;
-      else sums.set(key, [e.uid, e.periodKey, e.activityId, e.durationMinutes ?? 0]);
+      else sums.set(key, [e.uid, periodKey, e.activityId, e.durationMinutes ?? 0]);
       activityNames[e.activityId] = e.activityName;
     }
     return {
@@ -208,12 +222,9 @@ export async function computeWeeks(input: ReportWeeksRequest): Promise<ReportWee
       toKey: input.toKey,
       hours: [...sums.values()],
       activityNames,
-      // A week whose stored days are not its period's (an old sheet) never
-      // vouches for hours it did not cover: it reads as not submitted, which
-      // puts it in front of someone, rather than as approved.
       sheets: sheetDocs.docs
         .map((doc) => doc.data() as TimesheetDoc)
-        .filter((t) => t.toKey === periodRangeFor(t.periodKey).toKey)
+        .filter(speaksForItsWeek)
         .map(reportSheet),
     };
   }, { readOnly: true });

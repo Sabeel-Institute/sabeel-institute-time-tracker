@@ -9,6 +9,7 @@ import {
   monthsBetween,
   payroll,
   personMonths,
+  presetOf,
   rangePresets,
   rangeWords,
   readiness,
@@ -153,9 +154,21 @@ describe('rangePresets', () => {
   it('picks whole months and the weeks before this one', () => {
     expect(p.thisMonth).toEqual(['2026-12-01', '2026-12-05']);
     expect(p.lastMonth).toEqual(['2026-11-01', '2026-11-30']);
-    expect(p.last4).toEqual(['2026-11-08', '2026-11-30']);
+    expect(p.last4).toEqual(['2026-11-01', '2026-11-30']);
     expect(p.last3).toEqual(['2026-09-01', '2026-11-30']);
     expect(p.year).toEqual(['2026-01-01', '2026-12-05']);
+  });
+  it('takes four weeks of days for Last 4 weeks, however months cut them', () => {
+    const later = weeksOfMonths('2026-11', '2026-12', '2026-12-15').filter((w) => !w.future);
+    const last4 = rangePresets(later).find((x) => x.id === 'last4');
+    expect(last4 && [later[last4.from].fromKey, later[last4.to].toKey]).toEqual(['2026-11-15', '2026-12-12']);
+  });
+  it('shows the common choice a range was made with, when two cover the same weeks', () => {
+    const presets = rangePresets(weeks);
+    const last4 = presets.find((x) => x.id === 'last4');
+    expect(last4 && presetOf(presets, { from: last4.from, to: last4.to })).toBe('lastMonth');
+    expect(last4 && presetOf(presets, { from: last4.from, to: last4.to, preset: 'last4' })).toBe('last4');
+    expect(presetOf(presets, { from: 0, to: 1, preset: 'last4' })).toBeNull();
   });
   it('start where the weeks do', () => {
     const short = weeksOfMonths('2026-11', '2026-12', TODAY).filter((w) => !w.future);

@@ -16,7 +16,9 @@ import {
   withEveryone,
   type ReportPerson,
   type ReportWeeks,
+  type RangePresetId,
   type Week,
+  type WeekRange,
 } from '@sabeel/shared';
 import type { RootStackParamList } from '../../nav';
 import type { Activity } from '../../activities';
@@ -66,7 +68,7 @@ export function HoursTab({
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { isWide } = useLayout();
   // The weeks chosen, by their first days: they outlast a new set of rows.
-  const [chosen, setChosen] = useState<{ from: string; to: string } | null>(null);
+  const [chosen, setChosen] = useState<{ from: string; to: string; preset?: RangePresetId } | null>(null);
   const [barKey, setBarKey] = useState<string | null>(null);
   const [personUid, setPersonUid] = useState<string | null>(null);
   const [activityId, setActivityId] = useState<string | null>(null);
@@ -88,8 +90,8 @@ export function HoursTab({
     // This month, once it has a couple of weeks to show; before that, last month.
     const now = weeks.find((w) => w.current);
     const fallback = presets.find((p) => p.id === (now && now.weekNo < 3 ? 'lastMonth' : 'thisMonth')) ?? presets[0];
-    let range = { from: at(chosen?.from), to: at(chosen?.to) };
-    if (range.from < 0 || range.to < 0) range = { from: fallback.from, to: fallback.to };
+    let range: WeekRange = { from: at(chosen?.from), to: at(chosen?.to), preset: chosen?.preset };
+    if (range.from < 0 || range.to < 0) range = { from: fallback.from, to: fallback.to, preset: fallback.id };
     const rangeWeeks = weeks.slice(range.from, range.to + 1);
     const scope = personUid ? everyone.filter((p) => p.uid === personUid) : everyone;
     const sum = summarize(index, scope, rangeWeeks, activityId);
@@ -114,8 +116,8 @@ export function HoursTab({
 
   const { weeks, presets, everyone } = base;
   const { range, rangeWeeks, sum } = view;
-  const setRange = (r: { from: number; to: number }) => {
-    setChosen({ from: weeks[r.from].fromKey, to: weeks[r.to].fromKey });
+  const setRange = (r: WeekRange) => {
+    setChosen({ from: weeks[r.from].fromKey, to: weeks[r.to].fromKey, preset: r.preset });
     setBarKey(weeks[r.to].fromKey);
   };
   const words = rangeWords(weeks[range.from], weeks[range.to]);

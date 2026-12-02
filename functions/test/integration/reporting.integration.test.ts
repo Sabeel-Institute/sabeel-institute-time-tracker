@@ -210,11 +210,13 @@ describe('buildCsv', () => {
     expect(csv).not.toContain('20:00'); // running session excluded
   });
 
-  it('does not cover entries outside the approved date range on a shortened historical sheet', async () => {
+  it('counts nothing of a week whose sheet does not cover all of it, as Reports shows it', async () => {
     await getFirestore().doc('timesheets/alice_2026-07-12').update({ toKey: '2026-07-14' });
     const filter = { uid: 'alice', fromKey: '2026-07-12', toKey: '2026-07-18' };
-    expect((await computeTotals(filter)).totalMinutes).toBe(120);
-    expect(await buildCsv(filter)).not.toContain('2026-07-15');
+    expect((await computeTotals(filter)).totalMinutes).toBe(0);
+    expect((await buildCsv(filter)).split('\n')).toHaveLength(1);
+    const unofficial = await buildCsv({ ...filter, includeUnapproved: true });
+    expect(unofficial.split('\n').slice(1).every((l) => l.endsWith(',Not submitted'))).toBe(true);
   });
 
   it('exports legacy entries with invalid zones using explicitly labeled UTC times', async () => {
@@ -233,6 +235,15 @@ describe('buildCsv', () => {
       includeUnapproved: true,
     });
     expect(unofficial).toContain('2026-07-20');
+  });
+
+  it('says each entry’s week’s state in a last column only when it holds unapproved hours', async () => {
+    const official = await buildCsv({ fromKey: '2026-07-01', toKey: '2026-07-31' });
+    expect(official.split('\n')[0]).not.toContain('State');
+    const lines = (await buildCsv({ fromKey: '2026-07-01', toKey: '2026-07-31', includeUnapproved: true })).split('\n');
+    expect(lines[0].endsWith(',State')).toBe(true);
+    expect(lines.find((l) => l.includes('2026-07-20'))?.endsWith(',Not submitted')).toBe(true);
+    expect(lines.find((l) => l.includes('Alice A.') && l.includes('Tutoring'))?.endsWith(',Approved')).toBe(true);
   });
 });
 
@@ -260,6 +271,13 @@ describe('computeWeeks — every hour, with every week’s state', () => {
     const r = await computeWeeks({ uid: 'bob', fromKey: '2026-07-01', toKey: '2026-07-31' });
     expect(r.hours.every((h) => h[0] === 'bob')).toBe(true);
     expect(r.sheets.map((s) => s.uid)).toEqual(['bob']);
+  });
+
+  it('puts hours in the week their day falls in, whatever week they were stored under', async () => {
+    const early = await getFirestore().collection('timeEntries').where('dayKey', '<', '2026-07-12').get();
+    await Promise.all(early.docs.map((doc) => doc.ref.update({ periodKey: '2026-06-28' })));
+    const r = await computeWeeks({ uid: 'alice', fromKey: '2026-07-01', toKey: '2026-07-31' });
+    expect(r.hours).toContainEqual(['alice', '2026-07-01', 'fd', 45]);
   });
 
   it('does not let a sheet whose days are not its week’s vouch for that week', async () => {

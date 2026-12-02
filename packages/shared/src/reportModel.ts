@@ -137,15 +137,25 @@ export function rangeWords(first: Week, last: Week): { words: string; dates: str
   return { words, dates };
 }
 
+export type RangePresetId = 'thisMonth' | 'lastMonth' | 'last4' | 'last3' | 'year';
+
 /** A choice of weeks, as indexes into a list of weeks, first and last inclusive. */
 export interface WeekRange {
   from: number;
   to: number;
+  /** The common choice it was made with: two can cover the same weeks. */
+  preset?: RangePresetId;
 }
 
 export interface RangePreset extends WeekRange {
-  id: 'thisMonth' | 'lastMonth' | 'last4' | 'last3' | 'year';
+  id: RangePresetId;
   label: string;
+}
+
+/** The common choice a range shows as: the one it was made with, else the first that covers it. */
+export function presetOf(presets: RangePreset[], r: WeekRange): RangePresetId | null {
+  const covers = presets.filter((p) => p.from === r.from && p.to === r.to);
+  return (covers.find((p) => p.id === r.preset) ?? covers[0])?.id ?? null;
 }
 
 /**
@@ -173,7 +183,10 @@ export function rangePresets(weeks: Week[]): RangePreset[] {
   if (lastOf(prev) >= 0) {
     out.push({ id: 'lastMonth', label: 'Last month', from: firstOf(prev), to: lastOf(prev) });
   }
-  if (now >= 4) out.push({ id: 'last4', label: 'Last 4 weeks', from: now - 4, to: now - 1 });
+  // Four weeks of days: a week cut at a month's edge is part of one, so it takes more of them.
+  let from = now;
+  for (let days = 0; days < 28 && from > 0; ) days += weeks[--from].days;
+  if (from < now) out.push({ id: 'last4', label: 'Last 4 weeks', from, to: now - 1 });
   if (lastOf(prev) >= 0) {
     out.push({ id: 'last3', label: 'Last 3 months', from: firstOf(addMonths(month, -3)), to: lastOf(prev) });
   }

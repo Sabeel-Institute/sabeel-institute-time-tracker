@@ -48,9 +48,12 @@ export const probeQueries = onRequest(async (req, res) => {
       .where('uid', '==', 'probe')
       .where('periodKey', '>=', '2026-07-01')
       .where('periodKey', '<=', '2026-07-31'),
-    'timesheets status==approved, periodKey range (reporting)': db
+    'entries dayKey range (reportWeeks, everyone)': db
+      .collection('timeEntries')
+      .where('dayKey', '>=', '2026-07-01')
+      .where('dayKey', '<=', '2026-07-31'),
+    'timesheets periodKey range (reportWeeks, everyone)': db
       .collection('timesheets')
-      .where('status', '==', 'approved')
       .where('periodKey', '>=', '2026-07-01')
       .where('periodKey', '<=', '2026-07-31'),
     'entries end==null, start<= (auto-close)': db

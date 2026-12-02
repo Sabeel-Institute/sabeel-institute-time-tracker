@@ -137,10 +137,12 @@ entry in a run of days summed per person, week and activity, approved or not,
 with every timesheet's state in that range, read in one transaction so an
 approval never vouches for hours it did not see. Everything Reports shows, and
 the summary CSVs, are sums over those rows in `packages/shared/src/reportModel.ts`,
-so a file holds exactly the screen's numbers. A week counts as approved only
-through its own timesheet, whose stored days must be the week's. `exportCsv`
-builds the one file the rows cannot (every entry, with times), filtered through
-the approved set unless `includeUnapproved`, which names the file
+so a file holds exactly the screen's numbers. Hours belong to the week their
+day falls in, and a week counts as approved only through its own timesheet,
+whose stored days must be the week's: `functions/src/reporting.ts` decides this
+once for every report. `exportCsv` builds the one file the rows cannot (every
+entry, with times), filtered through the approved set unless
+`includeUnapproved`, which adds a State column and names the file
 `-unofficial`. `reportTotals` is what builds before v0.35.0 call; it goes once
 the update floor passes 0.35.0.
 

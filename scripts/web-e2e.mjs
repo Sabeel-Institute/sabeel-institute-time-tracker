@@ -202,6 +202,7 @@ const holdFirestore = (page) => holdRequests(page, 'http://' + EMULATOR_HOSTS.fi
 const approvalEndpoint = 'http://' + EMULATOR_HOSTS.functions + '/' + PROJECT + '/us-central1/approveReviewedTimesheet';
 const submissionEndpoint = 'http://' + EMULATOR_HOSTS.functions + '/' + PROJECT + '/us-central1/submitReviewedTimesheet';
 const copyEndpoint = 'http://' + EMULATOR_HOSTS.functions + '/' + PROJECT + '/us-central1/copyPreviousTimesheetWeek';
+const reportWeeksEndpoint = 'http://' + EMULATOR_HOSTS.functions + '/' + PROJECT + '/us-central1/reportWeeks';
 const isCallablePost = (url) => (request) => request.url() === url && request.method() === 'POST';
 
 /**
@@ -212,7 +213,7 @@ const isCallablePost = (url) => (request) => request.url() === url && request.me
  * Localhost answers in the frame a screen first paints, which is how "No
  * activities yet" reached people waiting on a real network.
  */
-async function loadsWithoutClaimingEmpty(page, address, { empty, loading }) {
+async function loadsWithoutClaimingEmpty(page, address, { empty, loading, alsoSlow = [] }) {
   const path = new URL(address).pathname;
   const key = `__frames${Math.random().toString(36).slice(2)}`;
   await page.addInitScript(
@@ -234,15 +235,15 @@ async function loadsWithoutClaimingEmpty(page, address, { empty, loading }) {
     },
     { key, empty, loading },
   );
-  const url = `http://${EMULATOR_HOSTS.firestore}/**`;
+  const urls = [`http://${EMULATOR_HOSTS.firestore}/**`, ...alsoSlow];
   const slow = async (route) => {
     await new Promise((r) => setTimeout(r, 2500));
     await route.continue().catch(() => {});
   };
-  await page.context().route(url, slow);
+  for (const url of urls) await page.context().route(url, slow);
   await page.goto(address);
   await page.waitForFunction((k) => window[k]?.done, key, { timeout: 30000 }).catch(() => {});
-  await page.context().unroute(url, slow);
+  for (const url of urls) await page.context().unroute(url, slow);
   const frames = await page.evaluate((k) => window[k], key);
   if (frames.empty !== 0) throw new Error(`${path}: ${frames.empty} frame(s) said "${empty}" while it loaded`);
   if (!frames.seenLoading) throw new Error(`${path}: never said "${loading}" while it loaded`);
@@ -1427,6 +1428,17 @@ async function main() {
   console.log('▸ on a slow network: a week under review never says a day has no hours before it loads, nor People that there is no one…');
   await loadsWithoutClaimingEmpty(mgr, mgr.url(), { empty: 'No hours.', loading: 'Loading this week…' });
   await loadsWithoutClaimingEmpty(mgr, baseUrl + '/people', { empty: 'No one yet', loading: 'Loading people…' });
+  console.log('▸ …nor Reports that nobody logged hours, nor a person that they have no weeks, before the sums arrive…');
+  await loadsWithoutClaimingEmpty(mgr, baseUrl + '/reports', {
+    empty: 'Nobody logged hours',
+    loading: 'Adding up ',
+    alsoSlow: [reportWeeksEndpoint],
+  });
+  await loadsWithoutClaimingEmpty(mgr, `${baseUrl}/reports/person?uid=${volUid}&displayName=Volunteer`, {
+    empty: 'No weeks yet.',
+    loading: 'Finding their weeks…',
+    alsoSlow: [reportWeeksEndpoint],
+  });
 
   console.log('▸ an empty week submits, can be rejected and resubmitted, and approves without a review prompt…');
   await vol.goto(baseUrl + '/timesheet?initialPeriodKey=' + otherWeek.fromKey);

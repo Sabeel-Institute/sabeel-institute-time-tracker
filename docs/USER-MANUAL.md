@@ -482,8 +482,9 @@ Hours in Reports are decimal, as payroll systems want them: **7.25** is
 
 The first lines of the file show before you download it. Approved hours only,
 unless you turn on **Also include hours not approved yet**: those go in a
-column of their own, and the file's name ends in `-unofficial` so nobody
-mistakes it for the official figures. Downloads are on the website; the phone
+column of their own (in **Every entry**, a last column gives each entry's
+week's state), and the file's name ends in `-unofficial` so nobody mistakes it
+for the official figures. Downloads are on the website; the phone
 apps say so.
 
 ### Hours

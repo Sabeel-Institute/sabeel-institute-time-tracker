@@ -58,8 +58,9 @@ export function ExportSheet({
     setStatus(null);
     setError(null);
     try {
-      if (csv !== null) {
-        setStatus(await saveCsv(file, csv));
+      // On a phone nothing is saved, so the server is not asked for every entry.
+      if (csv !== null || !CAN_SAVE_CSV) {
+        setStatus(await saveCsv(file, csv ?? ''));
         return;
       }
       const all = await fetchCsv({

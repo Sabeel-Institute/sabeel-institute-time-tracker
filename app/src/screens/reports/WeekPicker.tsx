@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { monthName, parseDayKey, rangeWords, weekDays, weekLabel, type RangePreset, type Week, type WeekRange } from '@sabeel/shared';
+import { monthName, parseDayKey, presetOf, rangeWords, weekDays, weekLabel, type RangePreset, type Week, type WeekRange } from '@sabeel/shared';
 import { Sheet } from '../../components/Sheet';
 import { Button, Chips } from '../../components/ui';
 import { getTheme, spacing } from '../../theme';
@@ -35,6 +35,13 @@ function useChoosing(range: WeekRange, onChange: (r: WeekRange) => void) {
         onChange({ from: Math.min(anchor, i), to: Math.max(anchor, i) });
       }
     },
+    /** A common choice: it replaces a first week still waiting for its last. */
+    pickPreset(presets: RangePreset[], id: string) {
+      const p = presets.find((x) => x.id === id);
+      if (!p) return;
+      setAnchor(null);
+      onChange({ from: p.from, to: p.to, preset: p.id });
+    },
     pickMonth(indexes: number[], weeks: Week[]) {
       const started = indexes.filter((i) => !weeks[i].future);
       if (!started.length) return;
@@ -48,8 +55,7 @@ function useChoosing(range: WeekRange, onChange: (r: WeekRange) => void) {
   };
 }
 
-const presetValue = (presets: RangePreset[], r: WeekRange) =>
-  presets.find((p) => p.from === r.from && p.to === r.to)?.id ?? 'custom';
+const presetValue = (presets: RangePreset[], r: WeekRange) => presetOf(presets, r) ?? 'custom';
 
 /**
  * ON A WIDE SCREEN: the months in a strip, each week a button over a small bar
@@ -79,10 +85,7 @@ export function WeekStrip({
         label="Common choices"
         value={presetValue(presets, range)}
         options={presets.map((p) => ({ value: p.id, label: p.label }))}
-        onChange={(id) => {
-          const p = presets.find((x) => x.id === id);
-          if (p) onChange({ from: p.from, to: p.to });
-        }}
+        onChange={(id) => c.pickPreset(presets, id)}
       />
       <ScrollView
         ref={scroller}
@@ -172,10 +175,7 @@ export function WeekSheet({
         label="Common choices"
         value={presetValue(presets, draft)}
         options={presets.map((p) => ({ value: p.id, label: p.label }))}
-        onChange={(id) => {
-          const p = presets.find((x) => x.id === id);
-          if (p) setDraft({ from: p.from, to: p.to });
-        }}
+        onChange={(id) => c.pickPreset(presets, id)}
       />
       <View style={styles.chosen}>
         <Text style={styles.chosenWords}>{words.words}</Text>
