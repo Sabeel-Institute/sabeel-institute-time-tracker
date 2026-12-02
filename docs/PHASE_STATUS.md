@@ -62,6 +62,37 @@ Deploy in order:
 Builds before 0.35.0 keep working, through `reportTotals`, so the version
 floor stays where it is.
 
+Shipped on 2026-12-02, in this order, all from `0626e4d` (main at `e13f70e`
+for the server, the same code):
+1. Before relying on the stricter approval rule, production was read: of 23
+   timesheets none stops short of its week, and none of 202 entries is
+   stored under another week.
+2. Functions through Deploy Functions: `reportWeeks` created without its
+   public invoker (domain-restricted sharing); `allUsers` was bound by
+   lifting `iam.allowedPolicyMemberDomains` on the project and deleting the
+   override, which left it as before. `reportWeeks` answers for itself,
+   the Health workflow found 10 of 10 callables answering, and
+   `probeQueries` was OK on all 14 shapes.
+3. Indexes, with the timesheets (status, periodKey) index deleted; the live
+   set matches the repository.
+4. Play internal testing, 0.35.0 (35000): Play's APK started cleanly 5 times
+   out of 5. GitHub release v0.35.0, with that APK and the manual.
+5. Deploy Web: the site serves 0.35.0 · 0626e4d.
+6. The help films, all 18 to the help site, with "Reports" and "Reopening a
+   week" recorded again.
+7. TestFlight, build 35000.
+
+GitHub's run listings filtered by commit or status lagged the runs
+themselves by 6 to 18 minutes that day. That made Deploy Functions'
+require-ci check, and both of `release --ship`'s lookups, refuse a commit
+whose runs had passed. Deploy Functions was started again once the listing
+caught up. Ship's steps after the Android build were run by hand, exactly as
+it runs them: Publish Android on the run its check had passed, `play-apk`,
+`check-release`, then the release as a draft and published. CI on `0626e4d`
+first failed once on the e2e suite's console check: one admin Firestore
+commit refused for a moved base version, a client transaction's retry. The
+re-run passed.
+
 ### 2026-11-25 — Waiting weeks follow the approver — v0.34.0
 
 - A week waiting for approval now goes to whoever the person's approver is
