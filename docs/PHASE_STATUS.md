@@ -23,6 +23,35 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-02 — Payroll cards, People roles, phone downloads — v0.36.0
+
+- **Payroll** drops the list of what the month is waiting for. Each person's
+  card (phone) or row (wide screen) carries its most urgent state as a
+  coloured tab and outline: Needs a new approver, Rejected, Not submitted,
+  Submitted. Those people come first, in that order; all-approved people
+  have no tab. A colour key sits above them, and each card says in one line
+  which weeks are waiting and with whom.
+- A submitted week whose holder may no longer approve is a state of its own,
+  "Needs a new approver", decided from the approvers the server confirms. It
+  holds up the month even for someone disabled.
+- The top box counts the weeks still waiting from earlier months ("2 weeks
+  from October still waiting") and opens the oldest of those months.
+- A card or row opens the person's weeks at that month, on every layout.
+- **Approvals** shows only the weeks waiting for you. The admin-only "All
+  submitted" view is removed; its two jobs are on Payroll.
+- **People** shows role chips (Admin, Manager, Member), Disabled, and a red
+  "No approver" tag when nobody can approve someone's timesheets (#93). A
+  person's page links to their timesheets and hours.
+- The phone apps download CSVs through the share sheet (expo-sharing, a new
+  native module). Printing is removed everywhere, the website included.
+
+Deploy in order:
+1. No functions, rules or indexes change.
+2. Web, Play and TestFlight. Builds before 0.36.0 keep working; the version
+   floor stays where it is.
+3. Publish the help films, with "Reports", "Approving new accounts", "Roles
+   and access" and "When an approver leaves" recorded again.
+
 ### 2026-12-02 — Reports: Payroll and Hours — v0.35.0
 
 - Reports has two tabs. **Payroll** shows one month, last month by
