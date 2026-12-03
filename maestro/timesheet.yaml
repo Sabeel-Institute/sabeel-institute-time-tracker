@@ -116,10 +116,13 @@ name: Rules, clock in and out, and the tabs
       EXPECT: "Payroll"
       SECONDS: 30
 
-# A phone saves a CSV through the share sheet (expo-sharing). On Android,
-# Back must close the chooser and leave the download sheet open: had no
-# chooser opened, Back would close the sheet and "Download CSV" would be gone.
-# Maestro cannot dismiss the iOS share sheet, so iOS only opens the sheet.
+# A phone saves a CSV through the share sheet (expo-sharing). Payroll opens
+# on last month, and the only hours are this month's, not approved yet, so the
+# file is this month's with those hours in. On Android, Back must close the
+# chooser and leave the download sheet open: had no chooser opened, Back
+# would close the sheet and "Download CSV" would be gone. Maestro cannot
+# dismiss the iOS share sheet, so iOS only opens the sheet.
+- tapOn: "Next month"
 - runFlow:
     file: ci-tools/tap-until.yaml
     env:
@@ -130,6 +133,13 @@ name: Rules, clock in and out, and the tabs
     when:
       platform: Android
     commands:
+      - tapOn: "Also include hours not approved yet"
+      - extendedWaitUntil:
+          visible: "hours-[\\s\\S]*unofficial[\\s\\S]*\\.csv"
+          timeout: 15000
+      - assertVisible:
+          text: "Download CSV"
+          enabled: true
       - tapOn: "Download CSV"
       - waitForAnimationToEnd:
           timeout: 10000
