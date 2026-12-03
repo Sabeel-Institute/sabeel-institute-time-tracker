@@ -115,6 +115,40 @@ name: Rules, clock in and out, and the tabs
       TARGET: "Reports"
       EXPECT: "Payroll"
       SECONDS: 30
+
+# A phone saves a CSV through the share sheet (expo-sharing). On Android,
+# Back must close the chooser and leave the download sheet open: had no
+# chooser opened, Back would close the sheet and "Download CSV" would be gone.
+# Maestro cannot dismiss the iOS share sheet, so iOS only opens the sheet.
+- runFlow:
+    file: ci-tools/tap-until.yaml
+    env:
+      TARGET: "Download for payroll"
+      EXPECT: "Download CSV"
+      SECONDS: 30
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Download CSV"
+      - waitForAnimationToEnd:
+          timeout: 10000
+      - takeScreenshot: 04-share-sheet
+      - back
+      - extendedWaitUntil:
+          visible: "Download CSV"
+          timeout: 15000
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            visible: "Download CSV"
+          commands:
+            - tapOn: "Close"
+      - extendedWaitUntil:
+          notVisible: "Download CSV"
+          timeout: 30000
 - runFlow:
     file: ci-tools/tap-until.yaml
     env:
@@ -133,7 +167,7 @@ name: Rules, clock in and out, and the tabs
       TARGET: "People[\\s\\S]*"
       EXPECT: "[\\s\\S]*volunteer@oursabeel.com[\\s\\S]*"
       SECONDS: 30
-- takeScreenshot: 04-users
+- takeScreenshot: 05-users
 
 # Help: a film opens in the platform's own player (expo-video), a native
 # module of its own. The player's frame is what is checked, so a player
@@ -161,4 +195,4 @@ name: Rules, clock in and out, and the tabs
     visible:
       id: "help-film"
     timeout: 20000
-- takeScreenshot: 05-help-film
+- takeScreenshot: 06-help-film
