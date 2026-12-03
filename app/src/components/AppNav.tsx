@@ -45,8 +45,9 @@ const MORE_ROUTES: ReadonlySet<RouteName> = new Set<RouteName>([
 
 /**
  * Which tab a screen belongs to, for the ones that belong to only one. Add hours,
- * Edit entry and Review timesheet are reached from more than one tab, so they
- * are absent here and take their tab from the screen beneath them.
+ * Edit entry, Review timesheet and a person's weeks are reached from more than
+ * one tab, so they are absent here and take their tab from the screen beneath
+ * them (a person's weeks: Reports, or People under More).
  */
 const TAB_OF: Partial<Record<RouteName, string>> = {
   Home: 'today',
@@ -54,7 +55,6 @@ const TAB_OF: Partial<Record<RouteName, string>> = {
   Timesheet: 'timesheet',
   Approvals: 'approvals',
   Reports: 'reports',
-  PersonDetail: 'reports',
 };
 
 /**
@@ -65,16 +65,16 @@ const TAB_OF: Partial<Record<RouteName, string>> = {
  * it straight over Today).
  */
 export function activeTab(stack: RouteName[]): string {
-  if (stack[0] && MORE_ROUTES.has(stack[0])) return 'more';
   return tabAt(stack, 0);
 }
 
 function tabAt(stack: RouteName[], i: number): string {
   const name = stack[i];
+  if (name && MORE_ROUTES.has(name)) return 'more';
   const own = name ? TAB_OF[name] : undefined;
   if (own) return own;
   const below = i + 1 < stack.length ? tabAt(stack, i + 1) : null;
-  if (name === 'TimesheetReview') return below === 'reports' ? 'reports' : 'approvals';
+  if (name === 'TimesheetReview') return below === 'reports' || below === 'more' ? below : 'approvals';
   return below ?? (name === 'EntryEdit' ? 'timesheet' : 'today');
 }
 

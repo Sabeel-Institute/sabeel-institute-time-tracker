@@ -20,7 +20,8 @@ export type RootStackParamList = {
   ReportProblem: undefined;
   EntryEdit: { entryId: string };
   Reports: undefined;
-  PersonDetail: { uid: string; displayName: string };
+  /** `month` ('YYYY-MM'): the month to open at; the newest when absent. */
+  PersonDetail: { uid: string; displayName: string; month?: string };
   Approvals: undefined;
   /** Approver review of one person's period. */
   TimesheetReview: { uid: string; displayName: string; periodKey: string };

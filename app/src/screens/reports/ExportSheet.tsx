@@ -12,7 +12,7 @@ import {
 import { Sheet } from '../../components/Sheet';
 import { Button, ErrorText, Notice, SwitchRow } from '../../components/ui';
 import { fetchCsv } from '../../reporting';
-import { CAN_SAVE_CSV, saveCsv } from '../../saveCsv';
+import { saveCsv } from '../../saveCsv';
 import { getTheme, spacing } from '../../theme';
 
 const t = getTheme();
@@ -59,9 +59,8 @@ export function ExportSheet({
     setStatus(null);
     setError(null);
     try {
-      // On a phone nothing is saved, so the server is not asked for every entry.
-      if (csv !== null || !CAN_SAVE_CSV) {
-        setStatus(await saveCsv(file, csv ?? ''));
+      if (csv !== null) {
+        setStatus(await saveCsv(file, csv));
         return;
       }
       const all = await fetchCsv({
@@ -128,7 +127,7 @@ export function ExportSheet({
         )}
       </View>
       <Button
-        label={CAN_SAVE_CSV ? 'Download CSV' : 'Downloads are on the website'}
+        label="Download CSV"
         onPress={download}
         block
         disabled={preview?.length === 1}

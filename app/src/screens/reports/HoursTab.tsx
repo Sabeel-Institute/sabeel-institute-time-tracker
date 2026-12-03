@@ -54,6 +54,7 @@ export function HoursTab({
   todayKey,
   data,
   people,
+  eligible,
   activities,
   activityName,
   error,
@@ -61,6 +62,8 @@ export function HoursTab({
   todayKey: string;
   data: ReportWeeks | undefined;
   people: ReportPerson[] | undefined;
+  /** Who may approve now (useApproverUids). */
+  eligible: ReadonlySet<string> | undefined;
   activities: Activity[] | undefined;
   activityName: (id: string) => string;
   error: string | null;
@@ -77,11 +80,11 @@ export function HoursTab({
   const [exporting, setExporting] = useState(false);
 
   const base = useMemo(() => {
-    if (!data || !people) return null;
+    if (!data || !people || !eligible) return null;
     const weeks = weeksOfMonths(firstMonthShown(data, todayKey), monthOf(todayKey), todayKey);
     const presets = rangePresets(weeks);
-    return { index: indexReport(data), everyone: withEveryone(people, data), weeks, presets };
-  }, [data, people, todayKey]);
+    return { index: indexReport(data, eligible), everyone: withEveryone(people, data), weeks, presets };
+  }, [data, people, eligible, todayKey]);
 
   const view = useMemo(() => {
     if (!base) return null;

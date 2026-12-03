@@ -320,6 +320,7 @@ export function RowList({ children, testID }: { children: ReactNode; testID?: st
  */
 export function Row({
   label,
+  badges,
   detail,
   value,
   onPress,
@@ -330,6 +331,8 @@ export function Row({
   testID,
 }: {
   label: string;
+  /** Chips beside the label: a person's role, an account's state. */
+  badges?: ReactNode;
   detail?: ReactNode;
   value?: string;
   onPress?: () => void;
@@ -344,7 +347,14 @@ export function Row({
   const body = (
     <>
       <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}</Text>
+        {badges ? (
+          <View style={styles.rowLabelLine}>
+            <Text style={[styles.rowLabel, styles.rowLabelShrink]}>{label}</Text>
+            {badges}
+          </View>
+        ) : (
+          <Text style={styles.rowLabel}>{label}</Text>
+        )}
         {typeof detail === 'string' ? <Text style={styles.rowDetail}>{detail}</Text> : (detail ?? null)}
         {warn ? <Text style={styles.rowWarn}>{warn}</Text> : null}
         {review?.map((message) => <Text key={message} style={styles.rowReview}>{message}</Text>)}
@@ -399,6 +409,30 @@ export function toneColour(tone: Tone): string {
 /** A timesheet's state, in the same words and colours on every screen: Reports' own (shared STATE). */
 export function sheetStatus(status: 'draft' | 'submitted' | 'approved' | 'rejected'): { label: string; tone: Tone } {
   return STATE[status];
+}
+
+/**
+ * A person's role as a chip, so the admins and managers stand out in a list:
+ * an admin filled in raspberry, a manager tinted, a member outlined. The word
+ * is always there, so colour is never the only signal (Kanban's RoleChip).
+ */
+export function RoleChip({ admin, role }: { admin: boolean; role: 'member' | 'manager' }) {
+  const look = admin ? styles.roleAdmin : role === 'manager' ? styles.roleManager : styles.roleMember;
+  const text = admin ? styles.roleAdminText : role === 'manager' ? styles.roleManagerText : styles.roleMemberText;
+  return (
+    <View style={[styles.tag, look]}>
+      <Text style={[styles.tagText, text]}>{admin ? 'Admin' : role === 'manager' ? 'Manager' : 'Member'}</Text>
+    </View>
+  );
+}
+
+/** Something about an account that needs seeing to, in the same shape as RoleChip. */
+export function FlagChip({ label, tone }: { label: string; tone: 'waiting' | 'fix' }) {
+  return (
+    <View style={[styles.tag, tone === 'fix' ? styles.flagFix : styles.flagWait]}>
+      <Text style={[styles.tagText, tone === 'fix' ? styles.flagFixText : styles.flagWaitText]}>{label}</Text>
+    </View>
+  );
 }
 
 /** A status word with its coloured dot. */
@@ -570,8 +604,8 @@ export function SwitchRow({
 }
 
 /**
- * A two-way switch between views of the same list ("Assigned to me / All
- * submitted"). Not navigation: it does not push and gets no Back.
+ * A switch between views of the same screen ("Payroll / Hours"). Not
+ * navigation: it does not push and gets no Back.
  */
 export function Segmented<T extends string>({
   value,
@@ -817,6 +851,21 @@ const styles = StyleSheet.create({
   rowReview: { fontSize: 13, fontWeight: '600', color: t.text.primary },
   rowText: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, gap: 2 },
   rowLabel: { fontSize: 16, fontWeight: '600', color: t.text.primary },
+  rowLabelLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing(1.5) },
+  // Shrinks beside its chips: Yoga's flexShrink defaults to 0.
+  rowLabelShrink: { flexShrink: 1 },
+  tag: { borderRadius: 999, borderWidth: 1, paddingHorizontal: spacing(2), paddingVertical: 1 },
+  tagText: { fontSize: 12, fontWeight: '600' },
+  roleAdmin: { backgroundColor: t.accent.base, borderColor: t.accent.base },
+  roleAdminText: { color: t.text.inverse },
+  roleManager: { backgroundColor: t.bg.accentSoft, borderColor: t.bg.accentSoft },
+  roleManagerText: { color: t.text.accent },
+  roleMember: { borderColor: t.border.strong },
+  roleMemberText: { color: t.text.secondary },
+  flagFix: { borderColor: t.feedback.danger },
+  flagFixText: { color: t.text.danger },
+  flagWait: { backgroundColor: t.bg.goldSoft, borderColor: t.bg.goldSoft },
+  flagWaitText: { color: t.accent.goldText },
   rowDetail: { fontSize: 13, color: t.text.secondary },
   rowWarn: { fontSize: 13, fontWeight: '600', color: t.text.danger },
   // A total never wraps ("5h / 30m"); the label beside it gives way instead.

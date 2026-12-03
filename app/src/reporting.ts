@@ -11,6 +11,7 @@ import {
 } from '@sabeel/shared';
 import { functions } from './firebase';
 import type { UserRow } from './users';
+import { useEligibleApprovers } from './waiting';
 
 const exportCsvFn = httpsCallable<ReportFilter, { csv: string; filename: string }>(functions, 'exportCsv');
 const reportWeeksFn = httpsCallable<ReportWeeksRequest, ReportWeeks>(functions, 'reportWeeks');
@@ -81,8 +82,19 @@ export function useReportPeople(users: UserRow[] | undefined): ReportPerson[] | 
         email: u.email,
         joinedKey: typeof u.createdAt === 'number' ? dayKeyFor(u.createdAt, zone) : null,
         active: u.status === 'active',
+        approverUid: u.approverUid,
+        admin: u.admin,
       }));
   }, [users]);
+}
+
+/**
+ * Everyone who may approve now, once the server has said so: what tells a
+ * stuck week from a waiting one. undefined until then.
+ */
+export function useApproverUids(): ReadonlySet<string> | undefined {
+  const byUid = useEligibleApprovers();
+  return useMemo(() => (byUid ? new Set(byUid.keys()) : undefined), [byUid]);
 }
 
 /** The day an instant fell on, on this device: for 'with Bilal since Nov 29'. */

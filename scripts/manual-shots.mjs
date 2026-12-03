@@ -260,7 +260,7 @@ const SHOTS = [
     do: async (s) => {
       await s.tab('reports');
       await payrollMonthOf(s, s.world.weeks.PREV);
-      await s.see(s.text(/^What \w+ is waiting for$/));
+      await s.see(s.page.getByTestId('payroll-legend'));
     },
   },
   {

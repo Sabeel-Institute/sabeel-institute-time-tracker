@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addMonths,
+  cardLine,
   summaryCsv,
   exportFileName,
   formatHours,
@@ -14,6 +15,7 @@ import {
   rangeWords,
   readiness,
   summarize,
+  waitingEarlier,
   weekDetail,
   weekDays,
   weekLabel,
@@ -36,8 +38,11 @@ const person = (uid: string, name: string, joinedKey: string | null = null, acti
   email: `${uid}@example.org`,
   joinedKey,
   active,
+  approverUid: 'amina',
+  admin: false,
 });
-const AMINA = person('amina', 'Amina Yusuf');
+// Amina is an admin with no approver chosen: she approves her own weeks.
+const AMINA = { ...person('amina', 'Amina Yusuf'), approverUid: null, admin: true };
 const OMAR = person('omar', 'Omar Farooq');
 const SARA = person('sara', 'Sara Khan', '2026-11-10');
 const IDLE = person('idle', 'Idris Idle');
@@ -92,7 +97,9 @@ const DATA: ReportWeeks = {
     },
   ],
 };
-const index = indexReport(DATA);
+// Who may approve now: Amina.
+const ELIGIBLE = new Set(['amina']);
+const index = indexReport(DATA, ELIGIBLE);
 const nameOf = (uid: string) => PEOPLE.find((p) => p.uid === uid)?.name.split(' ')[0] ?? uid;
 
 describe('weeks', () => {
@@ -200,6 +207,14 @@ describe('a week’s state', () => {
     expect(weekDetail(index.cell(AMINA, nov[0]), nameOf, dayOf)).toBe('By Amina, Nov 24');
     expect(weekDetail(index.cell(SARA, nov[4]), nameOf, dayOf)).toBe('');
   });
+  it('needs a new approver when the one holding it may no longer approve', () => {
+    const lost = indexReport(DATA, new Set());
+    expect(lost.cell(OMAR, nov[3]).state).toBe('stuck');
+    expect(weekDetail(lost.cell(OMAR, nov[3]), nameOf, dayOf)).toBe('With Amina, who no longer approves');
+    // Choosing someone who may approve passes it on: it is waiting, not stuck.
+    const chose = indexReport(DATA, new Set(['bilal']));
+    expect(chose.cell({ ...OMAR, approverUid: 'bilal' }, nov[3]).state).toBe('submitted');
+  });
 });
 
 describe('withEveryone', () => {
@@ -212,8 +227,12 @@ describe('withEveryone', () => {
 
 describe('payroll', () => {
   const p = payroll(index, PEOPLE, '2026-11', TODAY);
-  it('lists everyone with hours, by name, and names the rest', () => {
-    expect(p.rows.map((r) => r.person.uid)).toEqual(['amina', 'omar', 'sara']);
+  it('lists everyone with hours, the most urgent first, and names the rest', () => {
+    expect(p.rows.map((r) => [r.person.uid, r.urgency])).toEqual([
+      ['sara', 'rejected'],
+      ['omar', 'submitted'],
+      ['amina', null],
+    ]);
     // Gina is not active and has nothing: not listed at all.
     expect(p.idle.map((x) => x.uid)).toEqual(['idle']);
   });
@@ -243,9 +262,38 @@ describe('payroll', () => {
     const gone = payroll(index, withEveryone(PEOPLE.filter((x) => x.uid !== 'omar'), DATA), '2026-11', TODAY);
     expect(gone.open.map((o) => `${o.person.uid} ${o.cell.state}`)).toContain('omar submitted');
   });
+  it('puts a week nobody can approve first', () => {
+    const q = payroll(indexReport(DATA, new Set()), PEOPLE, '2026-11', TODAY);
+    expect(q.rows.map((r) => [r.person.uid, r.urgency])).toEqual([
+      ['omar', 'stuck'],
+      ['sara', 'rejected'],
+      ['amina', null],
+    ]);
+  });
+  it('says on each card what holds it up, most urgent first', () => {
+    const line = (uid: string) => cardLine(p, p.rows.find((r) => r.person.uid === uid) as (typeof p.rows)[number], nameOf, dayOf);
+    expect(line('sara')).toBe('Nov 15–21 rejected by Amina: “Thursday is missing.” · Nov 29–30 not submitted');
+    expect(line('omar')).toBe('Nov 22–28 with Amina since Nov 29');
+    expect(line('amina')).toBe('');
+    const two = payroll(
+      indexReport({ ...DATA, sheets: [...DATA.sheets, { ...DATA.sheets[6], periodKey: '2026-11-01', heldSince: DAY('2026-11-09') }] }, ELIGIBLE),
+      PEOPLE,
+      '2026-11',
+      TODAY,
+    );
+    const omar = two.rows.find((r) => r.person.uid === 'omar') as (typeof two.rows)[number];
+    expect(cardLine(two, omar, nameOf, dayOf)).toBe('2 weeks with Amina since Nov 9');
+  });
+  it('counts the weeks still waiting from earlier months', () => {
+    expect(waitingEarlier(index, PEOPLE, '2026-11', '2026-12', TODAY)).toEqual({ weeks: 3, oldest: '2026-11' });
+    expect(waitingEarlier(index, PEOPLE, '2026-11', '2026-11', TODAY)).toEqual({ weeks: 0, oldest: null });
+  });
   it('says a month still going is still going, and a finished one is ready', () => {
     expect(readiness(payroll(index, PEOPLE, '2026-12', TODAY)).headline).toBe('December is still going');
-    const done = indexReport({ ...DATA, sheets: DATA.sheets.filter((s) => s.status === 'approved'), hours: DATA.hours.filter((h) => h[0] === 'amina') });
+    const done = indexReport(
+      { ...DATA, sheets: DATA.sheets.filter((s) => s.status === 'approved'), hours: DATA.hours.filter((h) => h[0] === 'amina') },
+      ELIGIBLE,
+    );
     expect(readiness(payroll(done, PEOPLE, '2026-11', TODAY))).toMatchObject({ tone: 'ready', headline: 'Ready for payroll' });
   });
 });

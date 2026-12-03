@@ -1,5 +1,6 @@
 import { monthRange, parseDayKey, periodsOfMonth, shortDayLabel } from './time';
 import { toCsv, type ReportSheet, type ReportWeeks } from './report';
+import { approverFor, waitingState } from './approver';
 
 /**
  * REPORTS, WORKED OUT FROM ONE SET OF ROWS.
@@ -199,6 +200,8 @@ export function rangePresets(weeks: Week[]): RangePreset[] {
 export type WeekState =
   | 'approved'
   | 'submitted'
+  /** Submitted, and the one holding it may no longer approve: an admin chooses who does. */
+  | 'stuck'
   | 'rejected'
   /** Has hours; nobody submitted it. */
   | 'draft'
@@ -215,6 +218,7 @@ export type StateTone = 'good' | 'waiting' | 'fix' | 'none';
 export const STATE: Record<WeekState, { label: string; tone: StateTone }> = {
   approved: { label: 'Approved', tone: 'good' },
   submitted: { label: 'Submitted', tone: 'waiting' },
+  stuck: { label: 'Needs a new approver', tone: 'fix' },
   rejected: { label: 'Rejected', tone: 'fix' },
   draft: { label: 'Not submitted', tone: 'none' },
   open: { label: 'In progress', tone: 'none' },
@@ -225,7 +229,7 @@ export const STATE: Record<WeekState, { label: string; tone: StateTone }> = {
 
 /** Hours not counted yet: they would count once approved. */
 export function isPending(state: WeekState): boolean {
-  return state === 'submitted' || state === 'rejected' || state === 'draft' || state === 'open';
+  return state === 'submitted' || state === 'stuck' || state === 'rejected' || state === 'draft' || state === 'open';
 }
 
 /**
@@ -235,7 +239,7 @@ export function isPending(state: WeekState): boolean {
  * approver; their other hours stay "not approved yet".
  */
 export function isBlocking(state: WeekState, active: boolean): boolean {
-  return state === 'submitted' || (active && (state === 'rejected' || state === 'draft'));
+  return state === 'submitted' || state === 'stuck' || (active && (state === 'rejected' || state === 'draft'));
 }
 
 export interface Cell {
@@ -254,6 +258,9 @@ export interface ReportPerson {
   joinedKey: string | null;
   /** May log hours now: listed in a month even with none. */
   active: boolean;
+  /** Who they chose to approve their weeks; null for nobody. */
+  approverUid: string | null;
+  admin: boolean;
 }
 
 /** `people`, and anyone the rows name who is not among them: an account since removed. */
@@ -265,7 +272,14 @@ export function withEveryone(people: ReportPerson[], data: ReportWeeks): ReportP
   return [
     ...people,
     // Told apart by the start of their id, so two never read as one in a file.
-    ...[...extra].map((uid) => ({ uid, name: `Removed account ${uid.slice(0, 6)}`, email: '', joinedKey: null, active: false })),
+    ...[...extra].map((uid) => ({ uid,
+      name: `Removed account ${uid.slice(0, 6)}`,
+      email: '',
+      joinedKey: null,
+      active: false,
+      approverUid: null,
+      admin: false,
+    })),
   ];
 }
 
@@ -279,7 +293,11 @@ export interface ReportIndex {
 
 const NO_HOURS: Record<string, number> = {};
 
-export function indexReport(data: ReportWeeks): ReportIndex {
+/**
+ * `eligible`: everyone who may approve now (canApproveTimesheets), from an
+ * answer the server gave: a submitted week held by anyone else is stuck.
+ */
+export function indexReport(data: ReportWeeks, eligible: ReadonlySet<string>): ReportIndex {
   const hours = new Map<string, Record<string, number>>();
   const totals = new Map<string, number>();
   const byWeek = new Map<string, Set<string>>();
@@ -310,7 +328,10 @@ export function indexReport(data: ReportWeeks): ReportIndex {
       const sheet = sheets.get(key);
       let state: WeekState;
       if (week.future) state = 'future';
-      else if (sheet) state = sheet.status;
+      else if (sheet?.status === 'submitted') {
+        const stuck = waitingState(sheet, approverFor(person.uid, person), eligible).kind === 'stuck';
+        state = stuck ? 'stuck' : 'submitted';
+      } else if (sheet) state = sheet.status;
       else if (week.current) state = 'open';
       else if (minutes > 0) state = 'draft';
       else if (person.joinedKey && week.toKey < person.joinedKey) state = 'before';
@@ -350,6 +371,8 @@ export function weekDetail(c: Cell, nameOf: (uid: string) => string, dayOf: DayO
     }
     case 'submitted':
       return s ? `With ${nameOf(s.approverUid)} since ${shortDayLabel(dayOf(s.heldSince))}` : '';
+    case 'stuck':
+      return s ? `With ${nameOf(s.approverUid)}, who no longer approves` : '';
     case 'open':
       return 'This week, still going';
     case 'draft':
@@ -377,11 +400,17 @@ function fileHours(minutes: number): string {
 
 // ---------------------------------------------------------------- Payroll: one month
 
+/** The states that hold a month up, most urgent first: a card shows the first it has. */
+export const URGENCY = ['stuck', 'rejected', 'draft', 'submitted'] as const;
+export type Urgency = (typeof URGENCY)[number];
+
 export interface PayrollRow {
   person: ReportPerson;
   cells: Cell[];
   approved: number;
   pending: number;
+  /** The most urgent of its weeks that hold the month up; null when none does. */
+  urgency: Urgency | null;
 }
 
 export interface OpenWeek {
@@ -393,7 +422,7 @@ export interface OpenWeek {
 export interface Payroll {
   month: string;
   weeks: Week[];
-  /** Everyone with hours or a submitted week in the month, by name. */
+  /** Everyone with hours or a submitted week in the month: the most urgent first, then by name. */
   rows: PayrollRow[];
   /** Active people with nothing in the month, by name. */
   idle: ReportPerson[];
@@ -411,6 +440,7 @@ export interface Payroll {
 }
 
 const byName = (a: ReportPerson, b: ReportPerson) => a.name.localeCompare(b.name);
+const rank = (u: Urgency | null) => (u === null ? URGENCY.length : URGENCY.indexOf(u));
 
 /** One month, as payroll needs it. */
 export function payroll(index: ReportIndex, people: ReportPerson[], month: string, todayKey: string): Payroll {
@@ -426,17 +456,23 @@ export function payroll(index: ReportIndex, people: ReportPerson[], month: strin
   const rows = listed.map((person) => {
     let approved = 0;
     let pending = 0;
+    let urgency: Urgency | null = null;
     const cells = weeks.map((week) => {
       const c = index.cell(person, week);
       if (c.state === 'approved') {
         approved += c.minutes;
         approvedWeeks++;
       } else if (isPending(c.state)) pending += c.minutes;
-      if (isBlocking(c.state, person.active)) open.push({ person, week, cell: c });
+      if (isBlocking(c.state, person.active)) {
+        open.push({ person, week, cell: c });
+        const u = c.state as Urgency;
+        if (rank(u) < rank(urgency)) urgency = u;
+      }
       return c;
     });
-    return { person, cells, approved, pending };
+    return { person, cells, approved, pending, urgency };
   });
+  rows.sort((a, b) => rank(a.urgency) - rank(b.urgency) || byName(a.person, b.person));
   open.sort((a, b) => a.week.fromKey.localeCompare(b.week.fromKey) || byName(a.person, b.person));
   return {
     month,
@@ -451,6 +487,71 @@ export function payroll(index: ReportIndex, people: ReportPerson[], month: strin
     pending: rows.reduce((sum, r) => sum + r.pending, 0),
     inProgress: monthOf(todayKey) <= month,
   };
+}
+
+/**
+ * What a card says about the weeks holding its month up, most urgent first:
+ * "Nov 15–21 needs a new approver · Nov 8–14 with Omar since Nov 16". One week
+ * of a kind is named with what happened to it; several are counted.
+ */
+export function cardLine(p: Payroll, row: PayrollRow, nameOf: (uid: string) => string, dayOf: DayOf): string {
+  const held = row.cells.flatMap((cell, i) => (isBlocking(cell.state, row.person.active) ? [{ week: p.weeks[i], cell }] : []));
+  return URGENCY.flatMap((u) => {
+    const of = held.filter((h) => h.cell.state === u);
+    if (of.length === 0) return [];
+    if (of.length > 1) {
+      const holders = new Set(of.map((h) => h.cell.sheet?.approverUid));
+      const first = of.reduce((a, h) => Math.min(a, h.cell.sheet?.heldSince ?? Infinity), Infinity);
+      const sole = holders.size === 1 ? of[0].cell.sheet?.approverUid : undefined;
+      if (u === 'submitted' && sole) {
+        return [`${of.length} weeks with ${nameOf(sole)} since ${shortDayLabel(dayOf(first))}`];
+      }
+      return [`${of.length} weeks ${CARD_WORDS[u].many}`];
+    }
+    const { week, cell } = of[0];
+    const s = cell.sheet;
+    let words = CARD_WORDS[u].one;
+    if (u === 'submitted' && s) words = `with ${nameOf(s.approverUid)} since ${shortDayLabel(dayOf(s.heldSince))}`;
+    if (u === 'rejected' && s) {
+      words += s.decidedBy ? ` by ${nameOf(s.decidedBy)}` : '';
+      words += s.rejectReason ? `: “${s.rejectReason}”` : '';
+    }
+    return [`${weekLabel(week)} ${words}`];
+  }).join(' · ');
+}
+
+const CARD_WORDS: Record<Urgency, { one: string; many: string }> = {
+  stuck: { one: 'needs a new approver', many: 'need a new approver' },
+  rejected: { one: 'rejected', many: 'rejected' },
+  draft: { one: 'not submitted', many: 'not submitted' },
+  submitted: { one: 'submitted', many: 'submitted' },
+};
+
+/**
+ * Weeks before `month` (from `since`) that still hold their months up, and the
+ * oldest month with one: what the Payroll box points back to.
+ */
+export function waitingEarlier(
+  index: ReportIndex,
+  people: ReportPerson[],
+  since: string,
+  month: string,
+  todayKey: string,
+): { weeks: number; oldest: string | null } {
+  if (since >= month) return { weeks: 0, oldest: null };
+  const weeks = weeksOfMonths(since, addMonths(month, -1), todayKey);
+  const present = index.uidsIn(weeks);
+  let count = 0;
+  let oldest: string | null = null;
+  for (const person of people) {
+    if (!present.has(person.uid)) continue;
+    for (const week of weeks) {
+      if (!isBlocking(index.cell(person, week).state, person.active)) continue;
+      count++;
+      if (oldest === null || week.month < oldest) oldest = week.month;
+    }
+  }
+  return { weeks: count, oldest };
 }
 
 /** The sentence at the top of Payroll. */

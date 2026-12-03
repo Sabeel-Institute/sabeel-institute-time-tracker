@@ -601,7 +601,8 @@ native-build` made there instead of building one, which is how CI runs it.
   `eraseText` deletes back from wherever the tap put the cursor.
 - **`maestro/timesheet.yaml`**: the rules and I agree, an activity made from
   More → Activities (its name read back before Add), clocked in and out on
-  Today, then the Timesheet, Reports and Approvals tabs and More → People,
+  Today, then the Timesheet and Reports tabs (on Android, a CSV saved
+  through the share sheet), Approvals and More → People,
   each checked by text only that screen shows, and last a help film's
   player (expo-video, a native module of its own).
 - **A busy simulator drops taps.** The iPhone simulator holds a CI Mac's load

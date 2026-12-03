@@ -42,7 +42,7 @@ export const HELP_VIDEOS: readonly HelpVideo[] = [
   { id: 'report', audience: 'everyone', title: 'Reporting a problem', summary: 'Telling the administrators about something or someone.' },
   { id: 'approving', audience: 'manager', title: 'Approving timesheets', summary: 'The weeks waiting for you: approving, and rejecting with a reason.' },
   { id: 'adding-for-someone', audience: 'manager', title: 'Adding hours for someone', summary: 'Logging hours on a person’s behalf, in their week.' },
-  { id: 'reports', audience: 'manager', title: 'Reports and statements', summary: 'Totals by period, person and activity, a CSV, and a printed statement.' },
+  { id: 'reports', audience: 'manager', title: 'Reports', summary: 'Payroll for a month, hours over any weeks, one person’s weeks, and the CSV files.' },
   { id: 'activities', audience: 'manager', title: 'Activities', summary: 'Adding, archiving and restoring what people log against.' },
   { id: 'new-accounts', audience: 'admin', title: 'Approving new accounts', summary: 'People waiting to get in, and letting them in.' },
   { id: 'roles', audience: 'admin', title: 'Roles and access', summary: 'Member, manager and admin, approvers, and turning an account off.' },

@@ -358,9 +358,11 @@ export default function App() {
               options={screenOptions('PersonDetail', 'Timesheets')}
             >
               {({ route }) => {
-                const p = (route.params ?? {}) as { uid?: string; displayName?: string };
+                const p = (route.params ?? {}) as { uid?: string; displayName?: string; month?: string };
                 if (!p.uid) return <NoSuchPerson />;
-                return <PersonDetailScreen uid={p.uid} displayName={p.displayName ?? ''} />;
+                // A link's month is the address bar's: only a real 'YYYY-MM' opens one.
+                const month = p.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.month) ? p.month : undefined;
+                return <PersonDetailScreen uid={p.uid} displayName={p.displayName ?? ''} month={month} />;
               }}
             </Stack.Screen>
           ) : null}
@@ -377,7 +379,7 @@ export default function App() {
               name="Approvals"
               options={screenOptions('Approvals', 'Approvals')}
             >
-              {() => <ApprovalsScreen uid={user.uid} claims={claims} />}
+              {() => <ApprovalsScreen uid={user.uid} />}
             </Stack.Screen>
           ) : null}
           {isApprover ? (

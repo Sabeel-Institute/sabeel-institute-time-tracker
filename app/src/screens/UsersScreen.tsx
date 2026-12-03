@@ -2,15 +2,18 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { type TokenClaims } from '@sabeel/shared';
+import { approverFor, type TokenClaims } from '@sabeel/shared';
 import type { RootStackParamList } from '../nav';
 import { useUsers, type UserRow } from '../users';
 import { setUserAccess } from '../access';
+import { useEligibleApprovers } from '../waiting';
 import {
   Button,
   Collapsible,
   Empty,
   ErrorText,
+  FlagChip,
+  RoleChip,
   Row,
   RowList,
   Screen,
@@ -21,15 +24,17 @@ import { getTheme } from '../theme';
 
 const t = getTheme();
 
-/** A person's role in words, as the people list and their page say it. */
-export function roleWords(u: UserRow): string {
+/** A person's role in words, for a screen reader. */
+function roleWords(u: UserRow): string {
   return u.admin ? 'Admin' : u.role === 'manager' ? 'Manager' : 'Member';
 }
 
 /**
  * Everyone with an account. Accounts waiting for approval come first, with
  * Approve on the row for an admin; everyone else opens to their own page, where
- * their approver, role and access are set.
+ * their approver, role and access are set and their weeks are a tap away. The
+ * role is a coloured chip, so the admins and managers stand out; so does
+ * anyone whose weeks nobody may approve.
  */
 export function UsersScreen({ selfUid, claims }: { selfUid: string; claims: TokenClaims }) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -37,6 +42,8 @@ export function UsersScreen({ selfUid, claims }: { selfUid: string; claims: Toke
   const [error, setError] = useState<string | null>(null);
   const isAdmin = claims.admin === true;
   const nameOf = useMemo(() => new Map((rows ?? []).map((u) => [u.uid, u.displayName])), [rows]);
+  // Known only once the server has said who may approve (useEligibleApprovers).
+  const eligible = useEligibleApprovers();
   const byName = (a: UserRow, b: UserRow) => a.displayName.localeCompare(b.displayName);
   const pending = (rows ?? []).filter((u) => u.status === 'pending').sort(byName);
   const active = (rows ?? []).filter((u) => u.status === 'active').sort(byName);
@@ -47,22 +54,32 @@ export function UsersScreen({ selfUid, claims }: { selfUid: string; claims: Toke
   const person = (u: UserRow) => {
     const name = u.uid === selfUid ? `${u.displayName} (you)` : u.displayName;
     const active = u.status === 'active';
-    const approver = u.approverUid ? (nameOf.get(u.approverUid) ?? 'unknown') : 'none yet';
+    const approver = u.approverUid ? (nameOf.get(u.approverUid) ?? 'a removed account') : 'none yet';
+    // Nobody who may approve has their weeks: none chosen yet, or one who has since lost the role.
+    const target = approverFor(u.uid, u);
+    const unapproved = active && eligible !== undefined && (target === null || !eligible.has(target));
+    const flags = [!active ? 'Disabled' : '', unapproved ? 'No approver' : ''].filter(Boolean);
     return (
       <Row
         key={u.uid}
         label={name}
+        badges={
+          <>
+            <RoleChip admin={u.admin} role={u.role} />
+            {flags.map((f) => (
+              <FlagChip key={f} label={f} tone="fix" />
+            ))}
+          </>
+        }
         detail={
           <>
             <Text style={styles.detail}>{u.email}</Text>
-            {active ? (
-              <Text style={styles.detail}>
-                {roleWords(u)} · approver: {approver}
-              </Text>
-            ) : null}
+            {active ? <Text style={styles.detail}>Approver: {approver}</Text> : null}
           </>
         }
-        accessibilityLabel={`${name}, ${u.email}${active ? `, ${roleWords(u)}, approver: ${approver}` : ''}. Open their account.`}
+        accessibilityLabel={`${name}, ${u.email}, ${roleWords(u)}${flags.map((f) => `, ${f}`).join('')}${
+          active ? `, approver: ${approver}` : ''
+        }. Open their account.`}
         onPress={() => open(u)}
       />
     );
@@ -81,6 +98,7 @@ export function UsersScreen({ selfUid, claims }: { selfUid: string; claims: Toke
               <Row
                 key={u.uid}
                 label={u.displayName}
+                badges={<FlagChip label="Waiting" tone="waiting" />}
                 detail={u.email}
                 actions={
                   isAdmin ? (

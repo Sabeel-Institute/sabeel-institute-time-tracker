@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { addMonths, dayKeyFor, deviceTimeZone, monthDays, monthOf } from '@sabeel/shared';
 import { useActivities } from '../activities';
 import { useUsers } from '../users';
-import { useReportPeople, useReportWeeks } from '../reporting';
+import { useApproverUids, useReportPeople, useReportWeeks } from '../reporting';
 import { Screen, Segmented } from '../components/ui';
 import { HoursTab } from './reports/HoursTab';
 import { PayrollTab } from './reports/PayrollTab';
@@ -20,6 +20,7 @@ export function ReportsScreen() {
   const thisMonth = monthOf(todayKey);
   const activities = useActivities({ includeArchived: true });
   const people = useReportPeople(useUsers());
+  const eligible = useApproverUids();
 
   const [tab, setTab] = useState<'payroll' | 'hours'>('payroll');
   // Last month: the one payroll is usually being run for.
@@ -63,7 +64,9 @@ export function ReportsScreen() {
           onMonth={setMonth}
           todayKey={todayKey}
           data={payrollData.data}
+          dataFrom={month < firstMonth ? month : firstMonth}
           people={people}
+          eligible={eligible}
           activityName={activityName}
           error={payrollData.error}
         />
@@ -72,6 +75,7 @@ export function ReportsScreen() {
           todayKey={todayKey}
           data={recent.data}
           people={people}
+          eligible={eligible}
           activities={activities}
           activityName={activityName}
           error={recent.error}

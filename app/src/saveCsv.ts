@@ -1,8 +1,27 @@
 // Native side of the CSV-save seam (web sibling: saveCsv.web.ts).
-// The phone apps have no file picker wired in; managers download from the
-// website. A clear message rather than a silent no-op.
-export const CAN_SAVE_CSV = false;
+// A phone has no Downloads to drop a file in: the CSV is written to the app's
+// cache and handed to the share sheet, which saves it to Files or Drive, mails
+// it, or opens it in a spreadsheet.
+import { File, Paths } from 'expo-file-system';
+import { shareAsync } from 'expo-sharing';
 
-export async function saveCsv(_filename: string, _csv: string): Promise<string> {
-  return 'Downloads are on the website. Open the site on a computer to download.';
+/**
+ * expo-sharing keeps ONE share at a time and rejects a second with this code
+ * while the first sheet is up (Kanban's openAttachment.ts has the detail).
+ */
+const SHARING_BUSY = 'ERR_SHARING_IN_PROGRESS';
+
+export async function saveCsv(filename: string, csv: string): Promise<string> {
+  const file = new File(Paths.cache, filename);
+  file.create({ overwrite: true });
+  file.write(csv);
+  try {
+    await shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text', dialogTitle: filename });
+  } catch (e) {
+    if ((e as { code?: unknown }).code === SHARING_BUSY) {
+      throw new Error('Another file is still being shared. Finish with it, then try again.');
+    }
+    throw e;
+  }
+  return '';
 }

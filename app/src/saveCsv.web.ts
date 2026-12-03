@@ -1,6 +1,4 @@
 // Web side of the CSV-save seam (native sibling: saveCsv.ts).
-export const CAN_SAVE_CSV = true;
-
 export async function saveCsv(filename: string, csv: string): Promise<string> {
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
