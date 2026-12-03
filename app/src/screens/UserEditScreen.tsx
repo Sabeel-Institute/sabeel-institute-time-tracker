@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { approverFor, type TokenClaims, type UserRole } from '@sabeel/shared';
+import type { RootStackParamList } from '../nav';
 import { confirmAction } from '../confirm';
 import { approverChoices, approverItems, setApprover, useUsers } from '../users';
 import { setUserAccess } from '../access';
@@ -9,6 +12,8 @@ import {
   Button,
   Empty,
   ErrorText,
+  RoleChip,
+  Row,
   RowList,
   Screen,
   SectionTitle,
@@ -16,7 +21,6 @@ import {
   StatusChip,
   SwitchRow,
 } from '../components/ui';
-import { roleWords } from './UsersScreen';
 import { getTheme, spacing } from '../theme';
 
 const t = getTheme();
@@ -31,9 +35,10 @@ const STATUS = {
  * One person's account. Each control SHOWS the current value, and changing it
  * asks first, so a mistap is a visible flip you decline rather than an action
  * you discover. Admins change everything here; a manager sets the approver of a
- * non-admin and sees the rest.
+ * non-admin and sees the rest. Their timesheets and hours are one tap away.
  */
 export function UserEditScreen({ uid, selfUid, claims }: { uid: string; selfUid: string; claims: TokenClaims }) {
+  const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const rows = useUsers();
   const u = rows?.find((r) => r.uid === uid);
   const approvers = useMemo(() => approverChoices(rows ?? []), [rows]);
@@ -55,7 +60,20 @@ export function UserEditScreen({ uid, selfUid, claims }: { uid: string; selfUid:
 
   return (
     <Screen title={self ? `${u.displayName} (you)` : u.displayName} subtitle={u.email} width="read">
-      <StatusChip label={`${status.label} · ${roleWords(u)}`} tone={status.tone} />
+      <View style={styles.chips} testID="account-state">
+        <StatusChip label={status.label} tone={status.tone} />
+        <RoleChip admin={u.admin} role={u.role} />
+      </View>
+
+      {u.status !== 'pending' ? (
+        <RowList>
+          <Row
+            label="Timesheets and hours"
+            detail="Every week they have, what happened to it, and their totals."
+            onPress={() => nav.navigate('PersonDetail', { uid: u.uid, displayName: u.displayName })}
+          />
+        </RowList>
+      ) : null}
 
       {u.status === 'pending' ? (
         isAdmin ? (
@@ -160,5 +178,6 @@ export function UserEditScreen({ uid, selfUid, claims }: { uid: string; selfUid:
 
 const styles = StyleSheet.create({
   hint: { fontSize: 14, color: t.text.secondary },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing(3) },
   value: { fontSize: 15, color: t.text.primary, marginTop: spacing(1) },
 });

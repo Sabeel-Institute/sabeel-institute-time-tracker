@@ -15,7 +15,6 @@ import {
   monthTitle,
   personMonths,
   STATE,
-  summarize,
   summaryCsv,
   weekDetail,
   weekLabel,
@@ -25,9 +24,8 @@ import {
 import type { RootStackParamList } from '../nav';
 import { useActivities } from '../activities';
 import { useUsers } from '../users';
-import { dayOfHere, useReportPeople, useReportWeeks } from '../reporting';
-import { CAN_PRINT, printStatement } from '../printStatement';
-import { CAN_SAVE_CSV, saveCsv } from '../saveCsv';
+import { dayOfHere, useApproverUids, useReportPeople, useReportWeeks } from '../reporting';
+import { saveCsv } from '../saveCsv';
 import { Button, Empty, ErrorText, Screen, Segmented, Spinner, StatusChip } from '../components/ui';
 import { Icon } from '../icons';
 import { getTheme, spacing } from '../theme';
@@ -41,14 +39,16 @@ const SINCE_THE_START = '2000-01-01';
 /**
  * ONE PERSON: every week they have, month by month, newest first, with what
  * happened to each. "Not approved" narrows it to the weeks someone still has to
- * act on. A week opens its timesheet.
+ * act on. A week opens its timesheet. Opened from a month (Payroll), that month
+ * is the one shown open; otherwise the newest.
  */
-export function PersonDetailScreen({ uid, displayName }: { uid: string; displayName: string }) {
+export function PersonDetailScreen({ uid, displayName, month }: { uid: string; displayName: string; month?: string }) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const todayKey = dayKeyFor(Date.now(), deviceTimeZone());
   const thisMonth = monthOf(todayKey);
   const users = useUsers();
   const people = useReportPeople(users);
+  const eligible = useApproverUids();
   const activities = useActivities({ includeArchived: true });
   const { data, error } = useReportWeeks(
     useMemo(() => ({ uid, fromKey: SINCE_THE_START, toKey: monthDays(thisMonth).toKey }), [uid, thisMonth]),
@@ -59,7 +59,9 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
 
   const user = users?.find((u) => u.uid === uid);
   const person: ReportPerson = useMemo(
-    () => people?.find((p) => p.uid === uid) ?? { uid, name: displayName, email: '', joinedKey: null, active: false },
+    () =>
+      people?.find((p) => p.uid === uid)
+      ?? { uid, name: displayName, email: '', joinedKey: null, active: false, approverUid: null, admin: false },
     [people, uid, displayName],
   );
   const nameOf = (id: string) => users?.find((u) => u.uid === id)?.displayName.split(' ')[0] ?? 'someone';
@@ -68,8 +70,8 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
 
   const model = useMemo(() => {
     // The person's join day decides which early weeks are theirs: wait for it.
-    if (!data || !people) return null;
-    const index = indexReport(data);
+    if (!data || !people || !eligible) return null;
+    const index = indexReport(data, eligible);
     let first = thisMonth;
     for (const [, periodKey] of data.hours) if (monthOf(periodKey) < first) first = monthOf(periodKey);
     for (const s of data.sheets) if (monthOf(s.periodKey) < first) first = monthOf(s.periodKey);
@@ -77,7 +79,7 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
     const months = monthsBetween(first, thisMonth);
     const weeks = weeksOfMonths(first, thisMonth, todayKey).filter((w) => !w.future);
     return { index, weeks, months: personMonths(index, person, months, todayKey) };
-  }, [data, people, person, thisMonth, todayKey]);
+  }, [data, people, eligible, person, thisMonth, todayKey]);
 
   if (!model) {
     return (
@@ -100,20 +102,9 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
       : user.approverUid === uid
         ? 'Approves their own timesheets'
         : `Approver: ${users?.find((u) => u.uid === user.approverUid)?.displayName ?? 'a removed account'}`;
-  const newest = model.months[0]?.month;
-  const isOpen = (month: string) => onlyOpen || (expanded[month] ?? month === newest);
+  const first = month && model.months.some((m) => m.month === month) ? month : model.months[0]?.month;
+  const isOpen = (m: string) => onlyOpen || (expanded[m] ?? m === first);
 
-  const print = () => {
-    const all = summarize(model.index, [person], model.weeks, null);
-    setStatus(
-      printStatement({
-        displayName,
-        totalLabel: formatHours(all.approved),
-        generatedOn: new Date().toLocaleDateString(),
-        rows: all.activities.map((a) => ({ activityName: activityName(a.activityId), hours: formatHours(a.approved) })),
-      }),
-    );
-  };
   const download = async () => {
     const csv = summaryCsv('week', { index: model.index, people: [person], weeks: model.weeks, activityId: null, pending: true, activityName });
     const file = exportFileName(model.weeks[0].fromKey, model.weeks[model.weeks.length - 1].toKey, 'week', true, person.name);
@@ -201,8 +192,7 @@ export function PersonDetailScreen({ uid, displayName }: { uid: string; displayN
         </View>
       )}
       <View style={styles.actions}>
-        <Button label={CAN_PRINT ? 'Print statement' : 'Printing is on the website'} kind="quiet" onPress={print} />
-        <Button label={CAN_SAVE_CSV ? 'Download CSV' : 'Downloads are on the website'} kind="quiet" onPress={download} />
+        <Button label="Download CSV" kind="quiet" onPress={download} />
       </View>
       {status ? <Text style={styles.detail}>{status}</Text> : null}
     </Screen>

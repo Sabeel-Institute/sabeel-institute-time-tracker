@@ -70,8 +70,7 @@ export default tseslint.config(
     // Every color must come from a semantic theme token (src/theme), so a
     // hardcoded hex/rgb/hsl literal is a bug — it bypasses the Option-1 palette
     // and could not be re-themed in one place (the whole point of the token
-    // layer). The only exemption is src/theme/** itself, which IS the palette;
-    // the printed statement's stylesheet interpolates the tokens too.
+    // layer). The only exemption is src/theme/** itself, which IS the palette.
     // app/** not app/src/**: App.tsx lives at app root and hardcoded the header
     // tint before this rule existed.
     files: ['app/**/*.{ts,tsx}'],

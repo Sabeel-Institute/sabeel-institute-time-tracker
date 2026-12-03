@@ -383,14 +383,14 @@ for *you* — the sheets whose submitters picked you as their approver. When
 someone changes their approver to you, their waiting weeks come to you too,
 with a *"Timesheet passed to you"* notification.
 
-Admins also get **Assigned to me / All submitted**, to see everyone's queue.
-In **All submitted**, each row says who has the week. Weeks whose approver can
-no longer approve them are grouped at the top under **Need a new
-approver**, folded until tapped. Open one, and pick who approves that person's
-timesheets under the notice: the week, and any others they have waiting, go
-to that person. An admin can also approve such a week directly. A manager who
-opens such a week (from Reports) can choose the approver too, for anyone who
-is not an admin.
+Approvals lists only the weeks waiting for you. Who has every other week, and
+the weeks nobody can approve, are on **Reports → Payroll** (2.4).
+
+A week whose approver can no longer approve it says **Needs a new approver**.
+Open it (Payroll → the person's card → the week), and pick who approves that
+person's timesheets under the notice: the week, and any others they have
+waiting, go to that person. An admin can also approve such a week directly. A
+manager can choose the approver too, for anyone who is not an admin.
 
 Only the one who has a week, or an admin, can approve, reject or correct it. A
 manager who opens someone else's submitted week sees who has it instead of the
@@ -460,17 +460,28 @@ Hours in Reports are decimal, as payroll systems want them: **7.25** is
 
 - **The month** — opens on last month; the arrows step through months.
 - **Ready or not** — the box at the top says whether every timesheet in the
-  month is approved. If not, it says how many are not, and lists each by name:
-  submitted and with whom since when, rejected and why, or not submitted. Tap
-  one to open that timesheet. A month that is still going says so. Hours a
-  disabled or removed account never sent, or never fixed, do not hold a month
-  up: nobody else can send them, so they stay "not approved yet".
-- **Everyone's weeks** — a line for each person with hours that month, a cell
-  for each week, their approved total and the hours not approved yet. Approved
-  weeks are plain; a week that still needs someone is coloured and says what
-  it is waiting for. Tap a name for all their weeks. People with no hours that
-  month are named underneath.
-- **Print** (on the website) — the month's table, to print or save as a PDF.
+  month is approved, and if not, how many are not. A month that is still going
+  says so. Hours a disabled or removed account never sent, or never fixed, do
+  not hold a month up: nobody else can send them, so they stay "not approved
+  yet". When weeks from earlier months are still waiting, a line at the bottom
+  of the box says how many ("2 weeks from October still waiting"); tap it to
+  step back to the oldest.
+- **What the colours mean** — the key, above the people.
+- **Everyone's weeks** — a card for each person with hours that month (on a
+  computer, a row), a box for each week, their approved total and the hours
+  not approved yet. A person whose month is not done wears a coloured tab and
+  outline naming their most urgent week, and comes first:
+  - **Needs a new approver** (solid red) — a submitted week whose approver can
+    no longer approve it. An admin or manager chooses who does.
+  - **Rejected** (red outline) — back with the person to fix.
+  - **Not submitted** (taupe) — a finished week with hours nobody sent.
+  - **Submitted** (gold) — waiting for a decision.
+
+  A line on the card says which weeks, and with whom since when ("Nov 15–21
+  rejected by Omar: “Tuesday is missing” · Nov 22–28 not submitted"). People
+  whose month is all approved have no tab. Tap a card for all that person's
+  weeks, opened at this month, and a week there to open its timesheet. People
+  with no hours that month are named underneath.
 
 ![Download for payroll](manual/img/reports-download.png)
 
@@ -486,8 +497,8 @@ The first lines of the file show before you download it. Approved hours only,
 unless you turn on **Also include hours not approved yet**: those go in a
 column of their own (in **Every entry**, a last column gives each entry's
 week's state), and the file's name ends in `-unofficial` so nobody mistakes it
-for the official figures. Downloads are on the website; the phone
-apps say so.
+for the official figures. On a phone, **Download CSV** opens the share sheet:
+save the file to Files or Drive, mail it, or open it in a spreadsheet.
 
 ### Hours
 
@@ -515,14 +526,15 @@ apps say so.
 
 ![One person's weeks](manual/img/person-detail.png)
 
-Tapping a person anywhere in Reports opens **all their weeks**, month by
-month, newest first: each week's hours, its state, and what happened to it
-("Approved, by Omar, Nov 24", "Submitted, with Omar since Nov 29"). Tap a week to open its
-timesheet. **Not approved** shows only the weeks someone still has to act on.
-At the top: their approved hours this year and their hours not approved yet,
-with their role and approver. **Print statement** (on the website) is a clean
-printable statement of all their approved hours by activity, for school credit
-letters, say; **Download CSV** is every week they have, with its state.
+Tapping a person anywhere in Reports, or **Timesheets and hours** on their page
+in People, opens **all their weeks**, month by month, newest first: each
+week's hours, its state, and what happened to it ("Approved, by Omar, Nov 24",
+"Submitted, with Omar since Nov 29", "Needs a new approver, with Bilal, who no
+longer approves"). From Payroll it opens at that month; otherwise at the
+newest. Tap a week to open its timesheet. **Not approved** shows only the
+weeks someone still has to act on. At the top: their approved hours this year
+and their hours not approved yet, with their role and approver. **Download
+CSV** is every week they have, with its state.
 
 ### A note on timezones
 
@@ -542,7 +554,12 @@ approve or reject *any* submitted timesheet, including their own.
 ![Approving a new user](manual/img/people.png)
 
 When someone signs in for the first time they appear at the top of **People**
-under **Waiting for approval**, with their name and email. The **More** tab
+under **Waiting for approval**, with their name and email.
+
+Everyone else is listed below with their role as a coloured tag: **Admin**
+filled in raspberry, **Manager** tinted, **Member** outlined. A red **No
+approver** tag marks someone whose timesheets nobody may approve: none chosen
+yet, or their approver has lost the role. The **More** tab
 carries a number while requests are waiting, and admins get a push
 notification. Tap **Approve** and their screen unlocks live, wherever they are.
 
@@ -550,7 +567,9 @@ notification. Tap **Approve** and their screen unlocks live, wherever they are.
 
 ![A person's page](manual/img/person.png)
 
-Tap someone on **People** to open their page:
+Tap someone on **People** to open their page. Under their name are the
+account's state and their role, and **Timesheets and hours**, which opens all
+their weeks (2.4, "One person").
 
 - **Approver** — who approves their timesheets. Set it here, or let them pick
   their own on Timesheet. (Managers can set this for non-admins too; the rest
@@ -558,8 +577,8 @@ Tap someone on **People** to open their page:
   Changing it moves their weeks waiting for approval to the new approver.
   **Changing someone's role, or disabling them, clears every approver
   pointing at them**: those people are asked to choose a new approver. Weeks
-  that person was holding wait under **Need a new approver** in
-  Approvals → All submitted until someone chooses for their owners. (An
+  that person was holding show as **Needs a new approver** on Payroll until
+  someone chooses for their owners. (An
   admin's own weeks come back to them instead.)
 - **Role: Member | Manager** — managers get Approvals, Reports and Activities.
 - **Admin** — the full-control switch (see below).
@@ -682,15 +701,12 @@ Reports → the person → the week → Add hours for {name}.
 **…create a new activity?** *(managers)*
 More → Activities → type its name → Add.
 
-**…get the hours for payroll?** *(managers, website)*
+**…get the hours for payroll?** *(managers)*
 Reports → Payroll → the month → Download for payroll → Person → Download CSV.
 
-**…get official hours for a grant report?** *(managers, website)*
+**…get official hours for a grant report?** *(managers)*
 Reports → Hours → Change the weeks, choose the activity → Download these
 hours → Person and activity.
-
-**…print a volunteer's hours statement?** *(managers, website)*
-Reports → tap the person → Print statement.
 
 **…let a new team member in?** *(admins)*
 They sign in once with Google → More → People → Approve on their row.

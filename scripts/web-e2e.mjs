@@ -413,9 +413,8 @@ const activityRow = (page, name) =>
       .filter({ has: page.getByRole('button', { name: /^(Archive|Restore|Delete)$/ }) }),
   );
 
-// A person's page: the status line under the name, then Role and the two switches.
-const statusLine = (page) =>
-  firstOnScreen(page.getByText(/^(Waiting for approval|Active|Disabled) · (Member|Manager|Admin)$/));
+// A person's page: the account's state and role under the name, then Role and the two switches.
+const statusLine = (page) => firstOnScreen(page.getByTestId('account-state'));
 const roleOption = (page, role) => page.getByRole('tab', { name: role, exact: true });
 const adminSwitch = (page) => page.getByRole('switch', { name: 'Admin', exact: true });
 const activeSwitch = (page) => page.getByRole('switch', { name: 'Active', exact: true });
@@ -1576,16 +1575,25 @@ async function main() {
   await vol.goto(baseUrl + '/');
   const stuckNotice = vol.getByRole('button', { name: /^Your approver can no longer approve timesheets\. Choose a new one, and your/ });
   await stuckNotice.waitFor({ timeout: 30000 });
-  // The admin finds it folded under its own heading, and fixes it from the week.
-  await tab(mgr, 'approvals');
-  await mgr.getByRole('tab', { name: 'All submitted', exact: true }).click();
-  const stuckFold = mgr.getByRole('button', { name: 'Show Need a new approver (1)', exact: true });
-  await stuckFold.waitFor({ timeout: 30000 });
+  // The admin finds it on Payroll, the volunteer's card first and tabbed, and
+  // fixes it from the week: the card opens their weeks at that month.
+  await mgr.goto(`${baseUrl}/reports`);
+  await mgr.getByRole('tab', { name: 'Payroll', exact: true, selected: true }).waitFor({ timeout: 45000 });
+  if (shared.monthOf(handWeek.fromKey) === shared.monthOf(todayKey)) {
+    await mgr.getByRole('button', { name: 'Next month', exact: true }).click();
+  }
+  const stuckCard = firstOnScreen(mgr.getByRole('button', { name: /^Volunteer: .*\. Needs a new approver: .*Show their weeks\.$/ }));
+  await stuckCard.waitFor({ timeout: 30000 });
+  const firstCard = await onScreen(mgr.getByRole('button', { name: /Show their weeks\.$/ })).first().getAttribute('aria-label');
+  if (!firstCard?.startsWith('Volunteer: ')) throw new Error('the card nobody can approve is not first: ' + firstCard);
   // By now the clear's own hand-over has run: it must have left the week where it was.
   if (await storedHolder() !== secondUid) throw new Error('a week nobody can approve moved anyway');
   if (!(await storedHand()).stuckSince) throw new Error('a week nobody can approve was not marked, so its person is not told');
-  await stuckFold.click();
-  await firstOnScreen(mgr.getByText(/· was with Second Approver$/)).click();
+  await stuckCard.click();
+  await firstOnScreen(mgr.getByText('With Second, who no longer approves', { exact: true })).waitFor({ timeout: 30000 });
+  await firstOnScreen(
+    mgr.getByRole('button', { name: `${shared.weekLabel(handWeek)}, Needs a new approver. Open the timesheet.`, exact: true }),
+  ).click();
   await firstOnScreen(mgr.getByText("Second Approver can no longer approve timesheets, so this week is waiting for a new approver. Choose who approves Volunteer's timesheets below. You can also approve or reject it yourself.", { exact: true })).waitFor();
   await pickFromModal(mgr, 'Choose an approver', 'Admin');
   await eventually(mgr, 'the week passed to the admin', storedHolder, (uid) => uid === adminUid);
@@ -1648,6 +1656,11 @@ async function main() {
   );
   await volIdle();
   await openPerson('Volunteer');
+  // Their weeks are a tap from their page: the screen Reports opens for a person.
+  await firstOnScreen(mgr.getByRole('button', { name: /^Timesheets and hours/ })).click();
+  await firstOnScreen(mgr.getByRole('tab', { name: /^Not approved \(\d+\)$/ })).waitFor({ timeout: 30000 });
+  await mgr.goBack();
+  await statusLine(mgr).waitFor();
   await mgr.screenshot({ path: join(shots, '19c-users-controls.png'), animations: 'disabled', timeout: 8000 }).catch(() => {});
 
   // Role member -> manager: the person's own app grows the manager tabs and More's Activities.

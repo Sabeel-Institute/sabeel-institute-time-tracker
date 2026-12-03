@@ -1162,28 +1162,44 @@ async function tourAdmin(tag, width) {
   await page.waitForTimeout(400);
   await goBack(page);
 
-  /** Everyone's queue, with the weeks nobody can approve folded into their own group. */
-  await visit('approvals-all', async () => {
-    await vis(page.getByRole('tab', { name: 'All submitted', exact: true })).click();
-    await vis(page.getByRole('button', { name: 'Show Need a new approver (1)', exact: true })).click();
-    await vis(page.getByText(/· was with Former Approver$/)).waitFor({ timeout: 20000 });
+  /** Payroll: last month, where the sweep's weeks are: the legend, and the card nobody can approve first. */
+  await visit('reports', async () => {
+    await tab(page, 'reports');
+    await vis(page.getByTestId('payroll-legend')).waitFor({ timeout: 25000 });
+    await vis(page.getByRole('button', { name: new RegExp(`^${STUCK.name}: .*\\. Needs a new approver: `) })).waitFor({ timeout: 25000 });
   });
-  /** Such a week under review: who had it, and the picker that gives its person a new approver. */
+  /**
+   * The wide table: every column's right edge the same in the heading, each
+   * row and the foot, and on a wide screen no sideways scroll. A long card line
+   * once set the table's width and pushed it off the screen.
+   */
+  if (width >= WIDE_BREAKPOINT) {
+    const grid = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('[data-testid="payroll-grid"]')].find((g) => g.offsetParent !== null);
+      if (!el) return null;
+      const [head, rows, foot] = el.children;
+      const edges = (tr) => [...tr.children].slice(1).map((c) => Math.round(c.getBoundingClientRect().right));
+      const want = edges(head);
+      const off = [...rows.children, foot].filter((tr) => edges(tr).some((r, i) => Math.abs(r - want[i]) > 1)).length;
+      const scroller = el.parentElement.parentElement;
+      return { off, rows: rows.children.length, overflow: scroller.scrollWidth - scroller.clientWidth };
+    });
+    check(`${tag} / payroll table columns line up`, grid !== null && grid.rows > 0 && grid.off === 0, JSON.stringify(grid));
+    if (width >= 1024) check(`${tag} / payroll table fits without scrolling`, grid !== null && grid.overflow <= 0, JSON.stringify(grid));
+  }
+  /** That person's weeks, opened at the month, and the week: who had it, and the picker that gives them a new approver. */
+  await visit('person-detail-stuck', async () => {
+    await vis(page.getByRole('button', { name: new RegExp(`^${STUCK.name}: `) })).click();
+    await vis(page.getByText('With Former, who no longer approves', { exact: true })).waitFor({ timeout: 25000 });
+  });
   await visit('timesheet-review-stuck', async () => {
-    await vis(page.getByText(/· was with Former Approver$/)).click();
+    await vis(page.getByText('With Former, who no longer approves', { exact: true })).click();
     await vis(page.getByText(`Former Approver can no longer approve timesheets, so this week is waiting for a new approver. Choose who approves ${STUCK.name}'s timesheets below. You can also approve or reject it yourself.`, { exact: true }))
       .waitFor({ timeout: 20000 });
     await vis(page.getByText('Choose an approver', { exact: true })).waitFor({ timeout: 20000 });
   });
   await goBack(page);
-  await vis(page.getByRole('tab', { name: 'Assigned to me', exact: true })).click();
-
-  /** Payroll: last month, where the sweep's weeks are, with what it is still waiting for. */
-  await visit('reports', async () => {
-    await tab(page, 'reports');
-    await vis(page.getByText(/^What \w+ is waiting for$/)).waitFor({ timeout: 25000 });
-    await vis(page.getByText('Rejected, back with the person', { exact: true })).waitFor();
-  });
+  await goBack(page);
   /** The download sheet: its kinds, the switch, and the file's first lines. */
   await visit('reports-export', async () => {
     await vis(page.getByRole('button', { name: 'Download for payroll', exact: true })).click();
@@ -1470,13 +1486,6 @@ async function tourManager(tag, width) {
       timeout: 20000,
     });
   });
-  const adminOnly = await page.getByText('All submitted').filter({ visible: true }).count();
-  check(
-    `${tag} / the all-submitted view stays admin-only`,
-    adminOnly === 0,
-    `${adminOnly} toggle(s)`,
-  );
-
   check(
     `${tag} / manager reached every screen`,
     count() === MANAGER_SCREENS,

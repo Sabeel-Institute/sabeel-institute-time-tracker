@@ -609,18 +609,22 @@ export const FILMS = [
         },
       },
       {
-        say: "Step to the month you want with the arrows. The box at the top says whether the month is ready for payroll, and if it isn't, which timesheets it's still waiting for.",
+        say: "Step to the month you want with the arrows. The box at the top says whether the month is ready for payroll, and if it isn't, how many timesheets it's still waiting for.",
         do: async (t) => {
           await payrollMonthOf(t, t.world.weeks.PREV);
           await t.highlight(t.page.getByTestId('payroll-readiness'));
         },
       },
       {
-        say: "Each one is named, with who has it. Tap one and its timesheet opens, so you can approve it or chase it up.",
-        do: (t) => t.highlight(t.btn(/^Yusuf Khan, .*Submitted\. Open the timesheet\.$/)),
+        say: "Under it, the colours say what's holding the month up, from a week that needs a new approver to one that's only waiting for a decision.",
+        do: (t) => t.highlight(t.page.getByTestId('payroll-legend')),
       },
       {
-        say: "Underneath are everyone's approved hours, week by week. Approved weeks are plain. Anything coloured still needs someone.",
+        say: "Each person has a card. One that needs something wears a coloured tab saying what, and comes first. Yusuf's week is with his approver.",
+        do: (t) => t.highlight(t.btn(/^Yusuf Khan: .*\. Submitted: /)),
+      },
+      {
+        say: "The boxes are their hours, week by week. Approved weeks are plain. Tap a card to see that person's weeks for the month, and open any of them from there.",
         do: (t) => t.highlight(payrollPeople(t)),
       },
       {
@@ -669,13 +673,6 @@ export const FILMS = [
           }
           await t.tap(t.btn(/^Sara Malik, .*Show their weeks\.$/));
           await t.highlight(t.page.getByTestId('person-months'));
-        },
-      },
-      {
-        say: "On the website, Print statement makes a tidy summary of their approved hours, to print or save as a PDF.",
-        do: async (t) => {
-          await t.tap(t.btn('Print statement'));
-          await t.wait(800);
         },
       },
     ],
@@ -744,8 +741,8 @@ export const FILMS = [
         do: (t) => t.highlight(t.text(/^Everyone \(/)),
       },
       {
-        say: "Their row says approver: none yet. Open their page and choose one now, or they'll be asked to pick one before they first submit.",
-        do: (t) => t.highlight(t.text(/approver: none yet/)),
+        say: "Their row says No approver. Open their page and choose one now, or they'll be asked to pick one before they first submit.",
+        do: (t) => t.highlight(t.text('No approver')),
       },
     ],
   },
@@ -763,7 +760,11 @@ export const FILMS = [
       },
       {
         say: "Up top you can see whether the account is active, and whether the person is a member, a manager or an admin.",
-        do: (t) => t.highlight(t.text(/^Active · /)),
+        do: (t) => t.highlight(t.page.getByTestId('account-state')),
+      },
+      {
+        say: "Timesheets and hours opens every week they have, the same page Reports shows for them.",
+        do: (t) => t.highlight(t.btn(/^Timesheets and hours/)),
       },
       {
         say: "Approver is where their timesheets go, including any that are already waiting. Tap the box if you want to choose someone different.",
@@ -794,20 +795,19 @@ export const FILMS = [
     },
     steps: [
       {
-        say: "When an approver leaves, or stops being a manager, the weeks they had need someone new. Start in Approvals.",
-        do: (t) => t.tap(t.tabOf('approvals')),
+        say: "When an approver leaves, or stops being a manager, the weeks they had need someone new. Reports shows you which. Start there.",
+        do: async (t) => {
+          await t.tap(t.tabOf('reports'));
+          await payrollMonthOf(t, t.world.weeks.PREV);
+        },
       },
       {
-        say: "Choose All submitted, to see every week that's waiting, whoever has it.",
-        do: (t) => t.tap(t.tab('All submitted')),
+        say: "Yusuf's card comes first, with a red tab: Needs a new approver. His week was with Omar, who can't approve any more. Tap the card.",
+        do: (t) => t.tap(t.btn(/^Yusuf Khan: .*\. Needs a new approver: /)),
       },
       {
-        say: "Weeks that nobody can approve are kept together at the top, folded away. Tap the heading to open it.",
-        do: (t) => t.tap(t.btn('Show Need a new approver (1)')),
-      },
-      {
-        say: "Here's Yusuf's week. It was with Omar, who can't approve any more. Tap it.",
-        do: (t) => t.tap(t.text(/· was with Omar Siddiqui$/)),
+        say: "His weeks open at that month. Tap the one that needs a new approver.",
+        do: (t) => t.tap(t.btn(/, Needs a new approver\. Open the timesheet\.$/)),
       },
       {
         say: "Now choose who approves Yusuf's timesheets from here on. In this case, that's you.",

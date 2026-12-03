@@ -119,7 +119,7 @@ name: Rules, clock in and out, and the tabs
     file: ci-tools/tap-until.yaml
     env:
       TARGET: "Approvals[\\s\\S]*"
-      EXPECT: "Assigned to me"
+      EXPECT: "[\\s\\S]*waiting for (you|your decision)[\\s\\S]*"
       SECONDS: 30
 - runFlow:
     file: ci-tools/tap-until.yaml

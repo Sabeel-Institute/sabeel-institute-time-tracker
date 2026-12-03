@@ -179,26 +179,22 @@ export function useMyTimesheetsRange(
 }
 
 /**
- * Live approval queue: sheets submitted to me — or every submitted sheet when
- * `all` (admin view). Oldest submissions first. `enabled: false` subscribes to
- * nothing: a member has no queue, and the shell asks for every account.
- * undefined = still loading, failed, or not subscribed.
+ * Live approval queue: the sheets submitted to me, oldest submissions first.
+ * `enabled: false` subscribes to nothing: a member has no queue, and the shell
+ * asks for every account. undefined = still loading, failed, or not subscribed.
  */
-export function useApprovalQueue(
-  approverUid: string,
-  opts?: { all?: boolean; enabled?: boolean },
-): Timesheet[] | undefined {
-  const all = opts?.all ?? false;
+export function useApprovalQueue(approverUid: string, opts?: { enabled?: boolean }): Timesheet[] | undefined {
   const enabled = opts?.enabled ?? true;
   return useLiveQuery<Timesheet[] | undefined>(
-    () => {
-      if (!enabled) return null;
-      const base = collection(db, COLLECTIONS.timesheets);
-      return all
-        ? query(base, where('status', '==', 'submitted'))
-        : query(base, where('approverUid', '==', approverUid), where('status', '==', 'submitted'));
-    },
-    [approverUid, all, enabled],
+    () =>
+      enabled
+        ? query(
+            collection(db, COLLECTIONS.timesheets),
+            where('approverUid', '==', approverUid),
+            where('status', '==', 'submitted'),
+          )
+        : null,
+    [approverUid, enabled],
     {
       label: 'useApprovalQueue',
       map: (snap) => {

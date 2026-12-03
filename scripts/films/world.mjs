@@ -93,8 +93,16 @@ export async function buildWorld() {
   const now = Date.now();
   const todayKey = dayKeyFor(now, tz);
   const CURRENT = periodRangeFor(todayKey);
-  const PREV = periodRangeFor(addDays(CURRENT.fromKey, -1));
-  const PREV2 = periodRangeFor(addDays(PREV.fromKey, -1));
+  // The two latest whole weeks before this one. A week a month's end cuts
+  // short (Nov 29–30) has too few days for its entries, which would pile onto
+  // its last day and overlap.
+  const wholeWeekBefore = (fromKey) => {
+    let p = periodRangeFor(addDays(fromKey, -1));
+    while (addDays(p.fromKey, 6) !== p.toKey) p = periodRangeFor(addDays(p.fromKey, -1));
+    return p;
+  };
+  const PREV = wholeWeekBefore(CURRENT.fromKey);
+  const PREV2 = wholeWeekBefore(PREV.fromKey);
   /** The nth day of a week, kept inside the week and never after today. */
   const dayIn = (period, n) => {
     let d = period.fromKey;

@@ -91,11 +91,9 @@ The designer's stacked lockup (2026-09-28): Arabic calligraphy reading
 *Sabeel* in raspberry with a gold stroke, above **SABEEL** in raspberry and
 **INSTITUTE** in taupe. The source is `skills/sabeel-brand/logo/sabeel-logo.png`
 in `Sabeel-Institute/brand`; `app/assets/logo.png` is that file scaled to
-1200 px wide, and `app/public/logo.png` the same at 480 px. **No plate and no
-tint**: a flat `tintColor` would recolour the mark and throw the gold and taupe
-away. It appears on the sign-in screen, the manual's cover
-(`app/assets/logo.png`) and the printed statement's header
-(`app/public/logo.png`); inside the app the brand is carried by the palette.
+1200 px wide. **No plate and no tint**: a flat `tintColor` would recolour the
+mark and throw the gold and taupe away. It appears on the sign-in screen and
+the manual's cover; inside the app the brand is carried by the palette.
 
 ## The app icon
 
@@ -153,8 +151,7 @@ adb exec-out screencap -p > drawer.png
 
 - `app/src/theme/palette.ts` is the **only** file allowed to contain color
   literals. An ESLint rule (`no-restricted-syntax`) rejects hex/rgb/hsl anywhere
-  else under `app/`, the printed statement's stylesheet included: it
-  interpolates the theme tokens (`app/src/printStatement.web.ts`).
+  else under `app/`.
 - Screens consume **semantic tokens** from `app/src/theme/index.ts`
   (`bg.canvas`, `text.primary`, `accent.base`, …), never brand names — so a
   brand refresh is a one-file change. Screens read them through `getTheme()`,
