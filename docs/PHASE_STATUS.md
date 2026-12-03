@@ -52,6 +52,22 @@ Deploy in order:
 3. Publish the help films, with "Reports", "Approving new accounts", "Roles
    and access" and "When an approver leaves" recorded again.
 
+Shipped on 2026-12-02 (US Central), all from `3b4fc13`:
+1. Deploy Web: the site serves 0.36.0 · 3b4fc13. The first try refused the
+   build because CI on the commit had not finished; once it had, the second
+   went out.
+2. Play internal testing, 0.36.0 (36000): Play's APK started cleanly 5 times
+   out of 5. GitHub release v0.36.0, with that APK and the manual.
+3. TestFlight, build 36000.
+4. The help films, all 18 to the help site, with the four above recorded
+   again.
+
+The release pull request waited on its iOS native flows (a required
+check), which rebuilt the app for the new version and took about 40
+minutes. The Android share sheet was proven on the Native workflow of the
+feature pull request: the flow downloads this month's CSV and Back must
+close the chooser.
+
 ### 2026-12-02 — Reports: Payroll and Hours — v0.35.0
 
 - Reports has two tabs. **Payroll** shows one month, last month by
