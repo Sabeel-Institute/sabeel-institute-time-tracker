@@ -179,8 +179,13 @@ Do not silently change any of these.
 - Web: `npx expo start --web` in `app/` (emulator-backed via env flag).
 - Native flows: `npx sabeel-ci native-e2e` — the Maestro flows in `maestro/`
   on the emulator against the debug build, the same command the Native workflow
-  runs on main pushes, release tags and every pull request; `--ios` runs them
-  on an iPhone simulator (macOS). `docs/DEV-TOOLING.md`.
+  runs; `--ios` runs them on an iPhone simulator (macOS). Android's flows gate
+  every pull request. The iPhone's gate a release: they run on every main
+  push, and `release --ship` refuses a commit whose iPhone flows did not pass
+  there. A pull request runs them too when a native dependency moved, or with
+  the `ios` label (adding it starts them): put it on anything that changes a
+  native module or an iPhone-only layout. A failed flow runs once more on its
+  own and is reported flaky if it passes then. `docs/DEV-TOOLING.md`.
 - Android: `npx sabeel-ci emulator headless` (AVD `tb_emu`), then `npx expo
   run:android` in `app/`. Firebase emulators from the AVD = `10.0.2.2`. There are
   NO physical devices. The dev sign-in row on a phone refuses an address with no

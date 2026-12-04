@@ -250,7 +250,8 @@ the prompt), or build on GitHub, which signs in a keychain of its own.
 ## Builds on GitHub
 
 `.github/workflows/ios.yml` builds the app on GitHub's macOS runners, which are
-free for a public repo. Builds run automatically on main pushes. To build manually or upload to TestFlight:
+free for a public repo. It runs only by hand: Pre-merge compiles the release
+build for every change to the native inputs. To build or upload to TestFlight:
 
 ```bash
 gh workflow run ios.yml -R Sabeel-Institute/sabeel-institute-time-tracker                                   # build an .ipa
