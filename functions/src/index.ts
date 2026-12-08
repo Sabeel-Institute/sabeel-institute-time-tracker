@@ -10,7 +10,7 @@ export { setUserAccess } from './users';
 export { handOverTimesheets } from './approverHandoff';
 export { acceptRules } from './acceptRules';
 export { reportProblem } from './reportProblem';
-export { exportCsv, reportTotals, reportWeeks } from './reporting';
+export { exportCsv, reportWeeks } from './reporting';
 export { approveReviewedTimesheet, submitReviewedTimesheet } from './timesheetActions';
 export { copyPreviousTimesheetWeek } from './timesheetCopy';
 export { autoCloseStaleSessions } from './sessions';

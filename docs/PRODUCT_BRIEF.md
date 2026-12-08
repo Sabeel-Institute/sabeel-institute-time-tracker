@@ -143,8 +143,7 @@ whose stored days must be the week's: `functions/src/reporting.ts` decides this
 once for every report. `exportCsv` builds the one file the rows cannot (every
 entry, with times), filtered through the approved set unless
 `includeUnapproved`, which adds a State column and names the file
-`-unofficial`. `reportTotals` is what builds before v0.35.0 call; it goes once
-the update floor passes 0.35.0.
+`-unofficial`.
 
 ## Security rules (deny-by-default, tajweed style)
 

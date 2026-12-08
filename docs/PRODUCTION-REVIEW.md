@@ -52,7 +52,7 @@ row's times contradict its duration).
 Broadened to `manager || admin`: `requireManager`→`requireManagerOrAdmin` (3 call
 sites), activities rules, and the UI gates (reuse the existing `isApprover`). All
 deployed; unit + rules tests added.
-`exportCsv`/`reportTotals` all `requireManagerOrAdmin`, and the UI gates
+`exportCsv`/`reportWeeks` all `requireManagerOrAdmin`, and the UI gates
 Reports/Activities/PersonDetail on `role === 'manager'`. The org's admins
 (`sameera@`, `faisal.shah@oursabeel.com`) are `member` + `admin`, so they can
 approve timesheets and manage users but **cannot see any report or the activity

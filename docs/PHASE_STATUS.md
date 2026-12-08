@@ -23,6 +23,19 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-07 — reportTotals retired, the version floor at 0.35.0
+
+- `reportTotals`, the callable Reports asked before v0.35.0, is removed with
+  its rollups and the shared `Totals` type (#117). The tests that read
+  through it now check the same filters through `buildCsv`.
+
+Deploy in order:
+1. The version floor, `config/app.minVersionCode`, raised from 34000 to
+   35000 (`node scripts/set-min-version.mjs 0.35.0`): builds before 0.35.0
+   show the update screen.
+2. Only then `firebase functions:delete reportTotals --region us-central1`.
+   No other function, rule or index changes; no app release.
+
 ### 2026-12-02 — Payroll cards, People roles, phone downloads — v0.36.0
 
 - **Payroll** drops the list of what the month is waiting for. Each person's

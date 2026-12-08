@@ -72,14 +72,6 @@ export function toCsv(rows: (string | number)[][]): string {
   return rows.map((r) => r.map(csvCell).join(',')).join('\n');
 }
 
-/** Dashboard rollups over the filtered set: the reportTotals callable, which
- *  builds before Reports by week (v0.35.0) still call. */
-export interface Totals {
-  totalMinutes: number;
-  byActivity: { activityId: string; activityName: string; minutes: number }[];
-  byPerson: { uid: string; displayName: string; minutes: number }[];
-}
-
 /** The columns of the per-entry report grid, shared by the CSV export and the
  *  row projection below. Reorder/add here once. */
 export const REPORT_COLUMNS = [
