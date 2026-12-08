@@ -36,6 +36,9 @@ Deploy in order:
 2. Only then `firebase functions:delete reportTotals --region us-central1`.
    No other function, rule or index changes; no app release.
 
+Done on 2026-12-07 (US Central): the floor went from 34000 to 35000, then
+`reportTotals` was deleted; `firebase functions:list` no longer shows it.
+
 ### 2026-12-02 — Payroll cards, People roles, phone downloads — v0.36.0
 
 - **Payroll** drops the list of what the month is waiting for. Each person's
