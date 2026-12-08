@@ -171,11 +171,11 @@ The **Timesheet** tab, top to bottom:
 - **A chip for each week** of the month; tap one to open that week. The dot on
   a chip says where the week stands, and the legend under the chips says the
   same in words:
-  - **taupe** — hours logged, not submitted yet (in progress)
-  - **gold** — submitted, waiting for your approver
-  - **green** — approved
-  - **red** — rejected, waiting for you to fix it
-  - **no dot** — nothing logged
+    - **taupe** — hours logged, not submitted yet (in progress)
+    - **gold** — submitted, waiting for your approver
+    - **green** — approved
+    - **red** — rejected, waiting for you to fix it
+    - **no dot** — nothing logged
 - **The week's status and total**, under the title.
 - **The days**, each with its total and its entries: activity, times and note.
   **Tap an entry to change or delete it** (activity, date, times, note). Times
@@ -411,12 +411,12 @@ Tap a submission to review it:
   timezone differs from yours the form says so. That way an entry always means
   what the person actually did, whoever typed it in.
 - Then either:
-  - **Approve timesheet**. If there are flags, check the highlighted hours and
-    tap **Confirm approval**. A running timer has to close first. The approved
-    week becomes official and locks, or
-  - **Reject timesheet…** — it asks what they need to fix, then returns the
-    week to them with your reason word for word. A reason is required; "fix it"
-    helps nobody.
+    - **Approve timesheet**. If there are flags, check the highlighted hours and
+      tap **Confirm approval**. A running timer has to close first. The approved
+      week becomes official and locks, or
+    - **Reject timesheet…** — it asks what they need to fix, then returns the
+      week to them with your reason word for word. A reason is required; "fix it"
+      helps nobody.
 
 The arrows at the top step through the person's other weeks — you can review or
 correct any week not yet approved, not just the submitted one.
@@ -471,17 +471,17 @@ Hours in Reports are decimal, as payroll systems want them: **7.25** is
   computer, a row), a box for each week, their approved total and the hours
   not approved yet. A person whose month is not done wears a coloured tab and
   outline naming their most urgent week, and comes first:
-  - **Needs a new approver** (solid red) — a submitted week whose approver can
-    no longer approve it. An admin or manager chooses who does.
-  - **Rejected** (red outline) — back with the person to fix.
-  - **Not submitted** (taupe) — a finished week with hours nobody sent.
-  - **Submitted** (gold) — waiting for a decision.
+    - **Needs a new approver** (solid red) — a submitted week whose approver can
+      no longer approve it. An admin or manager chooses who does.
+    - **Rejected** (red outline) — back with the person to fix.
+    - **Not submitted** (taupe) — a finished week with hours nobody sent.
+    - **Submitted** (gold) — waiting for a decision.
 
-  A line on the card says which weeks, and with whom since when ("Nov 15–21
-  rejected by Omar: “Tuesday is missing” · Nov 22–28 not submitted"). People
-  whose month is all approved have no tab. Tap a card for all that person's
-  weeks, opened at this month, and a week there to open its timesheet. People
-  with no hours that month are named underneath.
+    A line on the card says which weeks, and with whom since when ("Nov 15–21
+    rejected by Omar: “Tuesday is missing” · Nov 22–28 not submitted"). People
+    whose month is all approved have no tab. Tap a card for all that person's
+    weeks, opened at this month, and a week there to open its timesheet. People
+    with no hours that month are named underneath.
 
 ![Download for payroll](manual/img/reports-download.png)
 
