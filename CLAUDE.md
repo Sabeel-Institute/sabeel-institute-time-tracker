@@ -275,10 +275,11 @@ session's run. `npx sabeel-ci emulator headless` refuses to boot it twice and
 names the process running it; to look first:
 
 ```sh
-ps -eo pid,args --no-headers | grep "[q]emu-system"   # empty = no AVD running
+ps -eo pid=,args= | awk '$2 ~ /qemu-system/'   # empty = no AVD running
 ```
 
-Use that, not `adb devices` — `adb devices` *starts* a daemon as a side effect,
+It tests the program run, not the whole command line: `earlyoom` runs here
+with `qemu-system-x86` in its arguments. Use that, not `adb devices` — `adb devices` *starts* a daemon as a side effect,
 and a live adb server does **not** mean an emulator is running (verified: adb
 listens on 5037 with zero AVDs booted). If one is already running it belongs to
 someone else: ask before killing it or starting a second. The box has 15 GiB of

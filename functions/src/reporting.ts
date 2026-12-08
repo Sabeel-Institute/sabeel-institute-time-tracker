@@ -16,7 +16,6 @@ import {
   type ReportSheet,
   type ReportWeeks,
   type ReportWeeksRequest,
-  type Totals,
   type TimeEntryDoc,
   type TimesheetDoc,
   type TimesheetStatus,
@@ -64,7 +63,7 @@ function weekOf(uid: string, dayKey: string): string {
   return `${uid}_${periodKeyFor(dayKey)}`;
 }
 
-/** Build the filtered, dayKey-ordered query shared by the CSV export and totals. */
+/** The filtered, dayKey-ordered query the CSV export reads. */
 function entriesQuery(input: ReportFilter): Query {
   let q: Query = getFirestore().collection('timeEntries');
   if (input.uid) q = q.where('uid', '==', input.uid);
@@ -148,46 +147,6 @@ export async function buildCsv(input: ReportFilter): Promise<string> {
     lines.push([...reportRow(entry, person), ...state].map(csvCell).join(','));
   }
   return lines.join('\n');
-}
-
-/**
- * In-memory rollups over the same filtered set, for the reportTotals callable.
- * Reports has asked reportWeeks since v0.35.0; this stays while builds before
- * it are installed (remove it once the update floor passes 0.35.0).
- */
-export async function computeTotals(input: ReportFilter): Promise<Totals> {
-  const rows = (await reportEntries(input)).map((r) => r.entry);
-
-  const act = new Map<string, { activityName: string; minutes: number }>();
-  const per = new Map<string, number>();
-  let total = 0;
-  for (const e of rows) {
-    const m = e.durationMinutes ?? 0;
-    total += m;
-    const a = act.get(e.activityId) ?? { activityName: e.activityName, minutes: 0 };
-    a.minutes += m;
-    act.set(e.activityId, a);
-    per.set(e.uid, (per.get(e.uid) ?? 0) + m);
-  }
-
-  // Resolve display names so the dashboard shows people, not uids.
-  const names = new Map<string, string>();
-  await Promise.all(
-    [...per.keys()].map(async (uid) => {
-      const u = await getFirestore().collection('users').doc(uid).get();
-      names.set(uid, (u.data()?.displayName as string) ?? uid);
-    }),
-  );
-
-  return {
-    totalMinutes: total,
-    byActivity: [...act.entries()]
-      .map(([activityId, v]) => ({ activityId, ...v }))
-      .sort((a, b) => b.minutes - a.minutes),
-    byPerson: [...per.entries()]
-      .map(([uid, minutes]) => ({ uid, displayName: names.get(uid) ?? uid, minutes }))
-      .sort((a, b) => b.minutes - a.minutes),
-  };
 }
 
 /** Twelve months of everyone's weeks, the most Reports asks for at once. */
@@ -279,12 +238,3 @@ export const exportCsv = onCall(
     return { csv, filename: exportFileName(input.fromKey, input.toKey, 'entry', input.includeUnapproved === true) };
   }),
 );
-
-export const reportTotals = onCall(
-  { secrets: [sentryDsn] },
-  guarded(async (req) => {
-    requireManagerOrAdmin(req);
-    return computeTotals(validate(req.data));
-  }),
-);
-

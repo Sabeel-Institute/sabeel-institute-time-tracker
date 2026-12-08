@@ -22,7 +22,7 @@ you complete them.
   `@oursabeel.com` accounts (`onUserCreate`), and an admin approves each. App
   uses only basic non-sensitive scopes (email/profile/openid) so no Google
   verification was required.
-- [ ] **Report a problem's email: the Token Creator grant**, at the deploy
+- [x] **Report a problem's email: the Token Creator grant** (in place, checked 2026-12-07), at the deploy
   that first brings `reportProblem`: the functions' runtime service account
   may sign as `report-mailer@sabeel-institute-time-tracker.iam.gserviceaccount.com`.
   The exact `gcloud` command is `docs/DEPLOY.md`, "One-time, per Firebase
@@ -44,14 +44,16 @@ The Drive sync feature was removed on 2026-07-25 (code, config, deployed
 functions and docs all gone). Nothing in the app touches Google Drive any more.
 These are the leftovers on Google's side that only **you** can clear:
 
-- [ ] **Un-share the Drive folder from the service account.** Open the "Sabeel
-  Hours" folder in Drive → Share → remove
-  `858585609550-compute@developer.gserviceaccount.com`. This is the one that
-  actually matters: it revokes the app's standing access to that folder.
-- [ ] **Decide what to do with the folder + Sheet themselves.** They are your
-  documents and hold only a copy of approved hours; keep or delete as you like.
+- [x] **Un-share the Drive folder from the service account** (2026-12-07):
+  `858585609550-compute@developer.gserviceaccount.com` no longer has access to
+  the "Sabeel Time Tracker App" folder or the "Sabeel Hours — live" Sheet in it.
+- [ ] **Delete the folder and the Sheet** (decided 2026-12-07: not needed).
+  Open https://drive.google.com/drive/folders/1ZNvepcRvGO_GK-a3oLlPTfIRS2z8xYCE
+  ("Sabeel Time Tracker App", in faisal.shah@oursabeel.com's Drive), go up one
+  level and move it to the bin; the "Sabeel Hours — live" Sheet inside goes
+  with it.
   Nothing will write to them again.
-- [ ] **Optional — disable the two APIs** now that nothing uses them:
+- [x] **Optional — disable the two APIs** (disabled 2026-12-07) now that nothing uses them:
   - Sheets: https://console.cloud.google.com/apis/api/sheets.googleapis.com/metrics?project=sabeel-institute-time-tracker
   - Drive: https://console.cloud.google.com/apis/api/drive.googleapis.com/metrics?project=sabeel-institute-time-tracker
   (Harmless to leave enabled; disabling is just tidier.)
@@ -108,14 +110,15 @@ redeploys:
   `EXPO_PUBLIC_SENTRY_DSN_WEB`:
   - [x] drop the old `EXPO_PUBLIC_SENTRY_DSN` line from `app/.env.local`, its
     vault copy and `APP_ENV_LOCAL`;
-  - drop the `SENTRY_ORG` and `SENTRY_PROJECT` lines from
+  - [x] drop the `SENTRY_ORG` and `SENTRY_PROJECT` lines from
     `app/.env.sentry-build-plugin` and its vault copy (`ci-tools.json`'s
-    `sentry` names them), on this machine;
-  - delete `app/android/sentry.properties` and its vault entry: the Android
+    `sentry` names them), on this machine (2026-12-07);
+  - [x] delete `app/android/sentry.properties` and its vault entry: the Android
     build takes the token from `app/.env.sentry-build-plugin`;
   - [x] delete the `IOS_BUILD_ENV` secret: the workflows read `BUILD_ENV`;
-  - after the next release, check one Android and one web crash read as
-    source in Sentry.
+  - check one Android and one web crash read as source in Sentry. Open: on
+    2026-12-07 Sentry held no event from 0.33.0 to 0.36.0 to check, and no
+    web release; look at the first real error that arrives.
 
 ## First admin (after first deploy)
 
@@ -142,19 +145,19 @@ Testers page. `npx sabeel-ci release --ship` publishes every release there
   signing, "Change key", "Export and upload a key from Java keystore".
 - [x] **Testers:** the "Sabeel staff" email list (account-wide, shared with the
   other Sabeel apps) is ticked on Internal testing → Testers (2026-10-16).
-- [ ] **Send staff the join link** (Play sends no email): `https://play.google.com/apps/internaltest/4701451587936876375`.
+- [x] **Send staff the join link** (Play sends no email): `https://play.google.com/apps/internaltest/4701451587936876375`.
 
 ## The stores: TestFlight and Play internal testing
 
-- [ ] **TestFlight staff:** 19 staff are invited to App Store Connect (Developer
+- [x] **TestFlight staff:** 19 staff are invited to App Store Connect (Developer
   role); add each to "Sabeel Time Tracker Internal" once they accept (`docs/IOS-BUILD.md`,
   "Releasing to TestFlight").
-- [ ] **The production native sign-in round trip, on a phone** (a Play or
+- [x] **The production native sign-in round trip, on a phone** (signed in on a phone and the web, 2026-12-07) (a Play or
   download-page APK, or TestFlight): a Google account with no account in the
   project is refused and no Auth user appears; then an `@oursabeel.com` account
   signs in. A submission, if there is ever one, needs it first
   (`docs/STORE-RELEASE.md`).
-- [ ] **Confirm `privacy@oursabeel.com` exists** and reaches someone: the
+- [x] **Confirm `privacy@oursabeel.com` exists** and reaches someone: the
   privacy policy and the support page name it.
 - [ ] **Renew the distribution certificate and the three App Store profiles
   before 2027-10-16**, starting in September 2027 (`docs/IOS-BUILD.md`,

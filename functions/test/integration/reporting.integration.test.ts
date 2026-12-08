@@ -1,8 +1,8 @@
 import { describe, it, beforeAll, beforeEach, expect } from 'vitest';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { buildCsv, computeTotals, computeWeeks } from '../../src/reporting';
-import { addDays, dayKeyFor, EMULATOR_PROJECT_ID, periodKeyFor, periodRangeFor } from '@sabeel/shared';
+import { buildCsv, computeWeeks } from '../../src/reporting';
+import { addDays, dayKeyFor, EMULATOR_PROJECT_ID, periodKeyFor, periodRangeFor, REPORT_COLUMNS } from '@sabeel/shared';
 
 const T = (dayKey: string, hhmmUTC: string) => {
   const [y, m, d] = dayKey.split('-').map(Number);
@@ -154,45 +154,52 @@ beforeEach(async () => {
   await seed();
 });
 
-describe('computeTotals — approved timesheets only by default', () => {
-  it('rolls up approved periods, excluding the running session and unapproved weeks', async () => {
-    const t = await computeTotals({ fromKey: '2026-07-01', toKey: '2026-07-31' });
-    expect(t.totalMinutes).toBe(255); // 120 + 60 + 30 + 45; NOT bob's unapproved 60
-    expect(t.byActivity[0]).toEqual({ activityId: 'tut', activityName: 'Tutoring', minutes: 150 });
-    expect(t.byPerson.find((p) => p.uid === 'alice')?.minutes).toBe(225);
-    expect(t.byPerson.find((p) => p.uid === 'bob')?.minutes).toBe(30);
+/** The CSV's data rows as cells, quoted fields unquoted. */
+function csvRows(csv: string): string[][] {
+  return csv.split('\n').slice(1).map((line) => {
+    const cells: string[] = [];
+    for (const m of line.matchAll(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)) {
+      cells.push(m[1].startsWith('"') ? m[1].slice(1, -1).replace(/""/g, '"') : m[1]);
+      if (m[2] === '') break;
+    }
+    return cells;
+  });
+}
+
+/** Minutes the CSV holds, all told or one person's (by name). */
+async function minutes(filter: Parameters<typeof buildCsv>[0], person?: string): Promise<number> {
+  const at = REPORT_COLUMNS.indexOf('Minutes');
+  return csvRows(await buildCsv(filter))
+    .filter((r) => person === undefined || r[0] === person)
+    .reduce((sum, r) => sum + Number(r[at]), 0);
+}
+
+describe('buildCsv — approved timesheets only by default', () => {
+  it('holds approved periods, excluding the running session and unapproved weeks', async () => {
+    const filter = { fromKey: '2026-07-01', toKey: '2026-07-31' };
+    expect(await minutes(filter)).toBe(255); // 120 + 60 + 30 + 45; NOT bob's unapproved 60
+    expect(await minutes(filter, 'Alice A.')).toBe(225);
   });
 
   it('includeUnapproved adds the pending hours (unofficial view)', async () => {
-    const t = await computeTotals({
-      fromKey: '2026-07-01',
-      toKey: '2026-07-31',
-      includeUnapproved: true,
-    });
-    expect(t.totalMinutes).toBe(315); // + bob's unapproved 60
+    expect(await minutes({ fromKey: '2026-07-01', toKey: '2026-07-31', includeUnapproved: true })).toBe(315);
   });
 
   it('counts an entry in a CLIPPED first period only via that period’s own approval', async () => {
-    const t = await computeTotals({ fromKey: '2026-07-01', toKey: '2026-07-04' });
-    expect(t.totalMinutes).toBe(45);
+    const filter = { fromKey: '2026-07-01', toKey: '2026-07-04' };
+    expect(await minutes(filter)).toBe(45);
     // Remove the clipped period's approval → nothing official remains in range.
     await getFirestore().collection('timesheets').doc('alice_2026-07-01').delete();
-    const t2 = await computeTotals({ fromKey: '2026-07-01', toKey: '2026-07-04' });
-    expect(t2.totalMinutes).toBe(0);
+    expect(await minutes(filter)).toBe(0);
   });
 
   it('filters by person', async () => {
-    const t = await computeTotals({ uid: 'bob', fromKey: '2026-07-01', toKey: '2026-07-31' });
-    expect(t.totalMinutes).toBe(30);
+    expect(await minutes({ uid: 'bob', fromKey: '2026-07-01', toKey: '2026-07-31' })).toBe(30);
   });
 
   it('filters by activity and date window', async () => {
-    const t = await computeTotals({
-      activityId: 'tut',
-      fromKey: '2026-07-14',
-      toKey: '2026-07-14',
-    });
-    expect(t.totalMinutes).toBe(30); // only Bob's tutoring that day
+    // only Bob's tutoring that day
+    expect(await minutes({ activityId: 'tut', fromKey: '2026-07-14', toKey: '2026-07-14' })).toBe(30);
   });
 });
 
@@ -213,7 +220,6 @@ describe('buildCsv', () => {
   it('counts nothing of a week whose sheet does not cover all of it, as Reports shows it', async () => {
     await getFirestore().doc('timesheets/alice_2026-07-12').update({ toKey: '2026-07-14' });
     const filter = { uid: 'alice', fromKey: '2026-07-12', toKey: '2026-07-18' };
-    expect((await computeTotals(filter)).totalMinutes).toBe(0);
     expect((await buildCsv(filter)).split('\n')).toHaveLength(1);
     const unofficial = await buildCsv({ ...filter, includeUnapproved: true });
     expect(unofficial.split('\n').slice(1).every((l) => l.endsWith(',Not submitted'))).toBe(true);
