@@ -39,6 +39,10 @@ Deploy in order:
 Done on 2026-12-07 (US Central): the floor went from 34000 to 35000, then
 `reportTotals` was deleted; `firebase functions:list` no longer shows it.
 
+Later on 2026-12-08 the floor went from 35000 to 36000 (0.36.0, the build
+on Play, TestFlight and the site): builds before 0.36.0 show the update
+screen. Nothing needed it; Faisal chose to keep everyone on the latest.
+
 ### 2026-12-02 — Payroll cards, People roles, phone downloads — v0.36.0
 
 - **Payroll** drops the list of what the month is waiting for. Each person's
