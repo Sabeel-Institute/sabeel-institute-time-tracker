@@ -47,9 +47,11 @@ These are the leftovers on Google's side that only **you** can clear:
 - [x] **Un-share the Drive folder from the service account** (2026-12-07):
   `858585609550-compute@developer.gserviceaccount.com` no longer has access to
   the "Sabeel Time Tracker App" folder or the "Sabeel Hours — live" Sheet in it.
-- [ ] **Decide what to do with the folder + Sheet themselves.** They are your
-  documents (faisal.shah@oursabeel.com's Drive) and hold only a copy of
-  approved hours; keep or delete as you like.
+- [ ] **Delete the folder and the Sheet** (decided 2026-12-07: not needed).
+  Open https://drive.google.com/drive/folders/1ZNvepcRvGO_GK-a3oLlPTfIRS2z8xYCE
+  ("Sabeel Time Tracker App", in faisal.shah@oursabeel.com's Drive), go up one
+  level and move it to the bin; the "Sabeel Hours — live" Sheet inside goes
+  with it.
   Nothing will write to them again.
 - [x] **Optional — disable the two APIs** (disabled 2026-12-07) now that nothing uses them:
   - Sheets: https://console.cloud.google.com/apis/api/sheets.googleapis.com/metrics?project=sabeel-institute-time-tracker
