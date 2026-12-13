@@ -141,25 +141,24 @@ is all test noise — is the real cause:
 Killed
 ```
 
-That is the **OOM killer**, not a bug in your diff.
-
-**No `earlyoom` runs here** (verified 2026-08-28) — no binary, no unit, no
-process — so nothing makes the Java Firestore emulator the designated victim,
-and triage that assumes one goes wrong. The kernel picks by RSS, so under real pressure the first things to go are the
-**AVD (~5 GB)** and a **Gradle daemon (~3.7 GB)**, not the emulator. The
-emulator dying is usually a *consequence* of memory another process took — quite
+That is a process stopped for memory, not a bug in your diff. **earlyoom**
+stops one when available memory falls below 3%, preferring an Android
+emulator, Java (the Firestore emulator, Gradle) and Node (Metro, the
+Firebase CLI); `journalctl -u earlyoom --since -1h` names what it stopped.
+The memory it was short of was usually taken by something else — quite
 possibly a process in a **sibling repo**, since `~/.gradle` and the AVD are
-shared machine-wide.
+shared machine-wide. The machine's memory and its rules: ci-tools' README,
+"This machine".
 
-The memory picture, checked the same day: **15 GiB of RAM plus a 16 GiB swapfile**
-(`/proc/swaps`, `vm.swappiness=10`). With swap present, memory pressure
-usually shows up first as **thrashing** — an AVD or emulator that has gone
-treacle-slow — and only later as a kill. Treat a suite that suddenly takes
-minutes per step as a memory symptom, not a flaky test.
+Before a kill, memory pressure shows up as **swapping** — an AVD or emulator
+that has gone treacle-slow. Treat a suite that suddenly takes minutes per
+step as a memory symptom, not a flaky test.
 
-The usual culprit is a **Gradle daemon left resident by an APK build** — after a
-release it sits on ~3.7 GB indefinitely. Seen 2026-07-26: the emulator suite
-failed three times in a row, looking exactly like a broken change, until:
+A common culprit is a **Gradle daemon left by an APK build**, holding ~3.7 GB
+until it has been idle 15 minutes (this machine's
+`~/.gradle/gradle.properties`). Seen 2026-07-26, when it stayed for hours:
+the emulator suite failed three times in a row, looking exactly like a
+broken change, until:
 
 ```sh
 cd app/android && ./gradlew --stop    # freed 4.1 GB; suite immediately green
@@ -550,9 +549,10 @@ npx sabeel-ci films publish --from <dir>            # the whole set to the help 
 The narration is written as a colleague talking someone through the screen:
 contractions, "you", whole sentences, never a label read out. A reworded line
 is rendered again; `record` refuses a WAV of other words. The narration model
-and the speech check are heavy (near 12 GB and 3 GB), so neither runs beside
-an emulator stack or the AVD; recording runs in real time against the
-emulators. The clock card shows the real time of day, so outside working
+and the speech check are heavy (they peak near 11 GB and 4 GB), so each runs
+alone: `films tts` and `asr` refuse beside a phone, the emulators or each
+other, unless the user has asked for that (`--user-override`). Recording
+runs in real time against the emulators. The clock card shows the real time of day, so outside working
 hours run `record` and `manual:shots` under a `TZ` where it is daytime (`TZ=UTC
 npx sabeel-ci films record …`): Node, which writes the guide world, and
 Chromium both take it, so every time is real and every entry agrees, and the
@@ -729,9 +729,10 @@ to the old shared port and connects to a sibling.
 
 **Metro (8081) is not in the scheme and cannot be.** The AVD reaches the host
 directly at `10.0.2.2:8081`, so `adb reverse` does not redirect it and the port
-cannot move without rebuilding the native app. Concurrent *web* work is fine;
-concurrent *native* work is one session at a time — and on 15 GiB of RAM,
-memory settles that argument before ports do.
+cannot move without rebuilding the native app. One Metro serves one
+checkout's JavaScript to every phone, so concurrent *web* work is fine and
+*native* work is one app at a time; ci-tools' README, "This machine", has the
+one-phone rule beside it.
 
 ### The Metro transform cache is repo-local for the same reason
 

@@ -269,24 +269,18 @@ Plus **before a release is tagged** — `npx sabeel-ci release --ship` already
 cold-starts the APK Play signs on the AVD (`sabeel-ci check-release`), and that
 gate is mandatory — and whenever Faisal asks.
 
-**Check who owns the AVD before booting it.** There is one `tb_emu` on this
-machine and all three repos default to it, so a boot can walk into another
-session's run. `npx sabeel-ci emulator headless` refuses to boot it twice and
-names the process running it; to look first:
-
-```sh
-ps -eo pid=,args= | awk '$2 ~ /qemu-system/'   # empty = no AVD running
-```
-
-It tests the program run, not the whole command line: `earlyoom` runs here
-with `qemu-system-x86` in its arguments. Use that, not `adb devices` — `adb devices` *starts* a daemon as a side effect,
-and a live adb server does **not** mean an emulator is running (verified: adb
-listens on 5037 with zero AVDs booted). If one is already running it belongs to
-someone else: ask before killing it or starting a second. The box has 15 GiB of
-RAM and a 16 GiB swapfile, so a second AVD (~5 GB) will not simply be killed —
-it will swap, and an AVD that is swapping is slower than the software renderer
-already is. Either way the symptom looks like a broken diff rather than a
-resource problem.
+**One phone at a time on this machine.** Every app's sessions share it, and
+`tb_emu` is the one AVD all three repos default to. `npx sabeel-ci emulator
+headless` (and `window`) refuses while any Android emulator, an iPhone
+simulator or the films' narration runs, and names what runs and the
+directory it was started in; `npx sabeel-ci emulator list` shows the same
+without booting anything. What runs may be another session's: use it, or ask
+before stopping it. Pass `--user-override` only when the user has asked, in
+this conversation, to run more than one at once. Start an emulator through
+`sabeel-ci emulator`, never with the `emulator` program directly, which skips
+the check. A live adb server does **not** mean an emulator runs: `adb
+devices` starts one as a side effect. The machine's memory, earlyoom and the
+rest of the rules: ci-tools' README, "This machine".
 
 **Why this is safe, and exactly where it is not.** react-native-web resolves
 flexbox through the browser's engine, so a narrow viewport tests *your layout
