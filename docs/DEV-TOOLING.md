@@ -143,16 +143,22 @@ Killed
 
 That is the **OOM killer**, not a bug in your diff.
 
-**No `earlyoom` runs here** (verified 2026-08-28) — no binary, no unit, no
-process — so nothing makes the Java Firestore emulator the designated victim,
-and triage that assumes one goes wrong. The kernel picks by RSS, so under real pressure the first things to go are the
-**AVD (~5 GB)** and a **Gradle daemon (~3.7 GB)**, not the emulator. The
-emulator dying is usually a *consequence* of memory another process took — quite
-possibly a process in a **sibling repo**, since `~/.gradle` and the AVD are
-shared machine-wide.
+**`earlyoom` runs here** and picks the victim before the kernel would. It acts
+when available RAM and free swap are both under 5%, and its `--prefer` list
+names `qemu-system-x86` (the AVD), `java`, `node` and the native toolchain
+(`clang++`, `cc1plus`, `ld`); the desktop session and Claude Code are on its
+`--avoid` list. A Gradle daemon and the Firestore emulator both run as `java`,
+so it cannot tell them apart. Among the preferred processes the largest goes
+first, so under real pressure that is the **AVD (~5 GB)** or a **Gradle daemon
+(~3.7 GB)**, not the emulator. The emulator dying is usually a *consequence* of
+memory another process took — quite possibly a process in a **sibling repo**,
+since `~/.gradle` and the AVD are shared machine-wide. `journalctl -u earlyoom`
+names every process it stopped.
 
-The memory picture, checked the same day: **15 GiB of RAM plus a 16 GiB swapfile**
-(`/proc/swaps`, `vm.swappiness=10`). With swap present, memory pressure
+The memory picture: **15 GiB of RAM and 9 GiB of swap** (an 8 GiB swapfile and
+a 1 GiB partition, `/proc/swaps`) with zswap in front of it, which compresses
+swapped pages in RAM first (zstd, up to 25% of RAM) and sends only the coldest
+to disk; `vm.swappiness=60`. With swap present, memory pressure
 usually shows up first as **thrashing** — an AVD or emulator that has gone
 treacle-slow — and only later as a kill. Treat a suite that suddenly takes
 minutes per step as a memory symptom, not a flaky test.

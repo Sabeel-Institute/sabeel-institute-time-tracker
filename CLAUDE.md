@@ -283,7 +283,7 @@ with `qemu-system-x86` in its arguments. Use that, not `adb devices` — `adb de
 and a live adb server does **not** mean an emulator is running (verified: adb
 listens on 5037 with zero AVDs booted). If one is already running it belongs to
 someone else: ask before killing it or starting a second. The box has 15 GiB of
-RAM and a 16 GiB swapfile, so a second AVD (~5 GB) will not simply be killed —
+RAM and 9 GiB of swap behind zswap, so a second AVD (~5 GB) will not simply be killed —
 it will swap, and an AVD that is swapping is slower than the software renderer
 already is. Either way the symptom looks like a broken diff rather than a
 resource problem.
