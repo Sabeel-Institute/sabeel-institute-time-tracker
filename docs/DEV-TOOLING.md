@@ -30,6 +30,7 @@ for both.
 | `npm run typecheck` | tsc across all workspaces |
 | `npm test` | Vitest units (functions + shared) |
 | `npm run test:emulator` | rules/integration suites, `sabeel-ci test-emulator` (frees ports first) |
+| `scripts/dev.sh status\|stop\|web\|android\|ios\|e2e` | the dev loop: the emulators, a dev server or Metro, and the seed, started and stopped together (below) |
 | `npm run emulators` | the emulators, left running for a dev server (`sabeel-ci emulators`) |
 | `npm run test:e2e` | full browser e2e against emulators — the product LIFECYCLE |
 | `npm run test:screens` | every screen at five widths, asserted — the LAYOUT sweep (in CI) |
@@ -47,6 +48,29 @@ for both.
 | `npm run check:push` | FCM and Apple accept a message from the project |
 | `npm run check:ios` | the iOS config: app.json against the plist, plugins, export compliance, icon, privacy manifest, DSN |
 | `npm run build:ios` | `sabeel-ci build-ios`: every gate, then archive and export a signed `.ipa` (Mac only, never uploads) |
+
+## The dev loop: `scripts/dev.sh`
+
+```sh
+scripts/dev.sh status     # what holds this checkout's ports and Metro's (sabeel-ci listeners)
+scripts/dev.sh stop       # stop what dev.sh started, then check the ports
+scripts/dev.sh web        # stop, start the emulators + the web dev server, seed
+scripts/dev.sh android    # stop, start the emulators + Metro for the debug build, seed
+scripts/dev.sh ios        # the same for an iPhone; on Linux, sabeel-ci iphone-linux doctor first
+scripts/dev.sh e2e        # stop, then the browser walkthrough (its own stack)
+```
+
+The same commands as Kanban's and the LMS's. Always `stop` before
+starting anything: a stale emulator or dev server on a port fails in ways that
+look like application bugs. `stop` stops only what `dev.sh` started (each job
+in a process group of its own, recorded in `.dev-pids`; ci-tools' README,
+"Shell helpers for an app's scripts"), then names whatever else holds one of
+this checkout's ports, with its pid and directory, and leaves it running.
+Metro's port is shared with every checkout on the machine: `android` and `ios`
+refuse another checkout's Metro (`sabeel-ci preflight-metro`). Logs are
+`shots/dev-<job>.log`. The seed (`scripts/seed-emulators.mjs`) makes the
+admin the native flows sign in as, `volunteer@oursabeel.com`; on the web the
+dev row makes any other account as it signs in.
 
 ## Setting up a machine
 
@@ -779,6 +803,32 @@ for, in one line:
 
 `sabeel-ci free-emulator-ports` and `sabeel-ci preflight-metro` find port owners
 with `ss` and `/proc` on Linux and with `lsof` on a Mac.
+
+## The iPhone app on Linux
+
+The iPhone debug build runs on this machine's x86Sim phone, `sabeel`, shared
+by every app. ci-tools' README, "An iPhone on Linux", has the install, the
+commands, the timings, building the app here, and where it differs from a
+phone; "This machine" has which phones and tools may run together. What is
+the Time Tracker's own:
+
+```sh
+scripts/dev.sh ios                        # doctor, then emulators + seed + Metro
+npx sabeel-ci iphone-linux start          # the phone
+npx sabeel-ci iphone-linux app            # HEAD's debug app from the Native workflow, or:
+npx sabeel-ci iphone-linux build          # built here (only a native change needs it)
+x86sim --phone sabeel launch com.sabeelinstitute.timetracker
+npx sabeel-ci iphone-linux tap "Dev: sign in"        # volunteer@oursabeel.com, filled in
+```
+
+- The app reaches the emulators at `127.0.0.1` (`EMULATOR_HOST` in
+  `app/src/env.ts`), so nothing needs forwarding.
+- The dev row is filled with the seeded admin's address; the row on a phone
+  refuses an address with no account, which is why the seed makes it.
+- Deep links use the `sabeeltimetracker://` scheme, sent with `iphone-linux open <url>
+  --ready <text>` once the app shows that text.
+- Re-seeding (`scripts/dev.sh ios` again) empties Auth, so the phone's saved
+  session names an account that is gone: sign in again.
 
 ## Releases: `sabeel-ci release`
 

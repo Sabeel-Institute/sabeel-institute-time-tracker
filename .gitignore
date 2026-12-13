@@ -32,7 +32,10 @@ functions/.env
 app/.env.sentry-build-plugin
 # Sentry's Android tooling reads a token from it; any old copy stays out of Git.
 app/android/sentry.properties
-# Screenshots and logs of the browser and device suites
+# What scripts/dev.sh started, for its stop
+.dev-pids
+
+# Screenshots and logs of the browser and device suites, and scripts/dev.sh's
 shots/
 
 # Signing keys and service-account keys: never in a public repository. The
