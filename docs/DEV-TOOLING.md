@@ -30,6 +30,7 @@ for both.
 | `npm run typecheck` | tsc across all workspaces |
 | `npm test` | Vitest units (functions + shared) |
 | `npm run test:emulator` | rules/integration suites, `sabeel-ci test-emulator` (frees ports first) |
+| `scripts/dev.sh status\|stop\|web\|android\|ios\|e2e` | the dev loop: the emulators, a dev server or Metro, and the seed, started and stopped together (below) |
 | `npm run emulators` | the emulators, left running for a dev server (`sabeel-ci emulators`) |
 | `npm run test:e2e` | full browser e2e against emulators — the product LIFECYCLE |
 | `npm run test:screens` | every screen at five widths, asserted — the LAYOUT sweep (in CI) |
@@ -47,6 +48,29 @@ for both.
 | `npm run check:push` | FCM and Apple accept a message from the project |
 | `npm run check:ios` | the iOS config: app.json against the plist, plugins, export compliance, icon, privacy manifest, DSN |
 | `npm run build:ios` | `sabeel-ci build-ios`: every gate, then archive and export a signed `.ipa` (Mac only, never uploads) |
+
+## The dev loop: `scripts/dev.sh`
+
+```sh
+scripts/dev.sh status     # what holds this checkout's ports and Metro's (sabeel-ci listeners)
+scripts/dev.sh stop       # stop what dev.sh started, then check the ports
+scripts/dev.sh web        # stop, start the emulators + the web dev server, seed
+scripts/dev.sh android    # stop, start the emulators + Metro for the debug build, seed
+scripts/dev.sh ios        # the same for an iPhone; on Linux, sabeel-ci iphone-linux doctor first
+scripts/dev.sh e2e        # stop, then the browser walkthrough (its own stack)
+```
+
+The same commands as Kanban's and the LMS's. Always `stop` before
+starting anything: a stale emulator or dev server on a port fails in ways that
+look like application bugs. `stop` stops only what `dev.sh` started (each job
+in a process group of its own, recorded in `.dev-pids`; ci-tools' README,
+"Shell helpers for an app's scripts"), then names whatever else holds one of
+this checkout's ports, with its pid and directory, and leaves it running.
+Metro's port is shared with every checkout on the machine: `android` and `ios`
+refuse another checkout's Metro (`sabeel-ci preflight-metro`). Logs are
+`shots/dev-<job>.log`. The seed (`scripts/seed-emulators.mjs`) makes the
+admin the native flows sign in as, `volunteer@oursabeel.com`; on the web the
+dev row makes any other account as it signs in.
 
 ## Setting up a machine
 
@@ -141,31 +165,24 @@ is all test noise — is the real cause:
 Killed
 ```
 
-That is the **OOM killer**, not a bug in your diff.
+That is a process stopped for memory, not a bug in your diff. **earlyoom**
+stops one when available memory falls below 3%, preferring an Android
+emulator, Java (the Firestore emulator, Gradle) and Node (Metro, the
+Firebase CLI); `journalctl -u earlyoom --since -1h` names what it stopped.
+The memory it was short of was usually taken by something else — quite
+possibly a process in a **sibling repo**, since `~/.gradle` and the AVD are
+shared machine-wide. The machine's memory and its rules: ci-tools' README,
+"This machine".
 
-**`earlyoom` runs here** and picks the victim before the kernel would. It acts
-when available RAM and free swap are both under 5%, and its `--prefer` list
-names `qemu-system-x86` (the AVD), `java`, `node` and the native toolchain
-(`clang++`, `cc1plus`, `ld`); the desktop session and Claude Code are on its
-`--avoid` list. A Gradle daemon and the Firestore emulator both run as `java`,
-so it cannot tell them apart. Among the preferred processes the largest goes
-first, so under real pressure that is the **AVD (~5 GB)** or a **Gradle daemon
-(~3.7 GB)**, not the emulator. The emulator dying is usually a *consequence* of
-memory another process took — quite possibly a process in a **sibling repo**,
-since `~/.gradle` and the AVD are shared machine-wide. `journalctl -u earlyoom`
-names every process it stopped.
+Before a kill, memory pressure shows up as **swapping** — an AVD or emulator
+that has gone treacle-slow. Treat a suite that suddenly takes minutes per
+step as a memory symptom, not a flaky test.
 
-The memory picture: **15 GiB of RAM and 9 GiB of swap** (an 8 GiB swapfile and
-a 1 GiB partition, `/proc/swaps`) with zswap in front of it, which compresses
-swapped pages in RAM first (zstd, up to 25% of RAM) and sends only the coldest
-to disk; `vm.swappiness=60`. With swap present, memory pressure
-usually shows up first as **thrashing** — an AVD or emulator that has gone
-treacle-slow — and only later as a kill. Treat a suite that suddenly takes
-minutes per step as a memory symptom, not a flaky test.
-
-The usual culprit is a **Gradle daemon left resident by an APK build** — after a
-release it sits on ~3.7 GB indefinitely. Seen 2026-07-26: the emulator suite
-failed three times in a row, looking exactly like a broken change, until:
+A common culprit is a **Gradle daemon left by an APK build**, holding ~3.7 GB
+until it has been idle 15 minutes (this machine's
+`~/.gradle/gradle.properties`). Seen 2026-07-26, when it stayed for hours:
+the emulator suite failed three times in a row, looking exactly like a
+broken change, until:
 
 ```sh
 cd app/android && ./gradlew --stop    # freed 4.1 GB; suite immediately green
@@ -556,9 +573,10 @@ npx sabeel-ci films publish --from <dir>            # the whole set to the help 
 The narration is written as a colleague talking someone through the screen:
 contractions, "you", whole sentences, never a label read out. A reworded line
 is rendered again; `record` refuses a WAV of other words. The narration model
-and the speech check are heavy (near 12 GB and 3 GB), so neither runs beside
-an emulator stack or the AVD; recording runs in real time against the
-emulators. The clock card shows the real time of day, so outside working
+and the speech check are heavy (they peak near 11 GB and 4 GB), so each runs
+alone: `films tts` and `asr` refuse beside a phone, the emulators or each
+other, unless the user has asked for that (`--user-override`). Recording
+runs in real time against the emulators. The clock card shows the real time of day, so outside working
 hours run `record` and `manual:shots` under a `TZ` where it is daytime (`TZ=UTC
 npx sabeel-ci films record …`): Node, which writes the guide world, and
 Chromium both take it, so every time is real and every entry agrees, and the
@@ -735,9 +753,10 @@ to the old shared port and connects to a sibling.
 
 **Metro (8081) is not in the scheme and cannot be.** The AVD reaches the host
 directly at `10.0.2.2:8081`, so `adb reverse` does not redirect it and the port
-cannot move without rebuilding the native app. Concurrent *web* work is fine;
-concurrent *native* work is one session at a time — and on 15 GiB of RAM,
-memory settles that argument before ports do.
+cannot move without rebuilding the native app. One Metro serves one
+checkout's JavaScript to every phone, so concurrent *web* work is fine and
+*native* work is one app at a time; ci-tools' README, "This machine", has the
+one-phone rule beside it.
 
 ### The Metro transform cache is repo-local for the same reason
 
@@ -784,6 +803,38 @@ for, in one line:
 
 `sabeel-ci free-emulator-ports` and `sabeel-ci preflight-metro` find port owners
 with `ss` and `/proc` on Linux and with `lsof` on a Mac.
+
+## The iPhone app on Linux
+
+The iPhone debug build runs on this machine's x86Sim phone, `sabeel`, shared
+by every app. ci-tools' README, "An iPhone on Linux", has the install, the
+commands, the timings, building the app here, and where it differs from a
+phone; "This machine" has which phones and tools may run together. What is
+the Time Tracker's own:
+
+```sh
+scripts/dev.sh ios                        # doctor, then emulators + seed + Metro
+npx sabeel-ci iphone-linux start          # the phone
+npx sabeel-ci iphone-linux app            # HEAD's debug app from the Native workflow, or:
+npx sabeel-ci iphone-linux build          # built here (only a native change needs it)
+x86sim --phone sabeel launch com.sabeelinstitute.timetracker
+npx sabeel-ci iphone-linux tap "Dev: sign in"        # volunteer@oursabeel.com, filled in
+```
+
+- The app reaches the emulators at `127.0.0.1` (`EMULATOR_HOST` in
+  `app/src/env.ts`), so nothing needs forwarding.
+- The dev row is filled with the seeded admin's address; the row on a phone
+  refuses an address with no account, which is why the seed makes it.
+- The phone app opens no links (`linkingFor` in `app/App.tsx` is the web's).
+  A tapped notification is what reaches a screen: `x86sim --phone sabeel push
+  com.sabeelinstitute.timetracker payload.json` with `apnsPayload`'s shape
+  (`functions/src/apns.ts`), `{"aps":{"alert":{"title":"…","body":"…"}},
+  "body":{"screen":"Timesheet","periodKey":"<a day of the week>"}}`
+  (`NotifRoute` in `@sabeel/shared`), sent with the app in the background
+  (`x86sim --phone sabeel press home`) after the app was allowed
+  notifications, then the banner tapped at (201, 92) in points.
+- Re-seeding (`scripts/dev.sh ios` again) empties Auth, so the phone's saved
+  session names an account that is gone: sign in again.
 
 ## Releases: `sabeel-ci release`
 

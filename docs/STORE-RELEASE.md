@@ -312,7 +312,9 @@ nothing is lost.
   manifest that is missing, declares no types, or tracks.
 - **Purpose strings:** none needed; the app asks for no camera, photos,
   location, contacts or microphone.
-- **Xcode 26 and the iOS 26 SDK:** `ios.yml` runs on `macos-26`.
+- **Xcode 27 and the iOS 27 SDK** (required from April 2027): `ios.yml` runs
+  on `xcode-27`. The SDK needs the scene life cycle, which
+  expo-build-properties' `ios.enableSceneSupport` in `app/app.json` turns on.
 - **Play target API 36**, from React Native's Gradle defaults.
 
 ## Store answers
