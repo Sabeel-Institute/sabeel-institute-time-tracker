@@ -825,8 +825,14 @@ npx sabeel-ci iphone-linux tap "Dev: sign in"        # volunteer@oursabeel.com, 
   `app/src/env.ts`), so nothing needs forwarding.
 - The dev row is filled with the seeded admin's address; the row on a phone
   refuses an address with no account, which is why the seed makes it.
-- Deep links use the `sabeeltimetracker://` scheme, sent with `iphone-linux open <url>
-  --ready <text>` once the app shows that text.
+- The phone app opens no links (`linkingFor` in `app/App.tsx` is the web's).
+  A tapped notification is what reaches a screen: `x86sim --phone sabeel push
+  com.sabeelinstitute.timetracker payload.json` with `apnsPayload`'s shape
+  (`functions/src/apns.ts`), `{"aps":{"alert":{"title":"…","body":"…"}},
+  "body":{"screen":"Timesheet","periodKey":"<a day of the week>"}}`
+  (`NotifRoute` in `@sabeel/shared`), sent with the app in the background
+  (`x86sim --phone sabeel press home`) after the app was allowed
+  notifications, then the banner tapped at (201, 92) in points.
 - Re-seeding (`scripts/dev.sh ios` again) empties Auth, so the phone's saved
   session names an account that is gone: sign in again.
 
