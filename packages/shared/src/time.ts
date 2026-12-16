@@ -229,7 +229,10 @@ export function epochFor(dayKey: string, hhmm: string, timeZone: string, preferE
   const exact = candidates.filter((t) => wallMsAt(t, timeZone) === wantWall);
   if (exact.length > 0) {
     if (preferEpoch !== undefined) {
-      const preferred = wallMsAt(preferEpoch, timeZone) - preferEpoch;
+      // wallMsAt has minute resolution; normalize so seconds/milliseconds in a
+      // real clock-out timestamp don't skew the preferred offset.
+      const base = Math.floor(preferEpoch / 60000) * 60000;
+      const preferred = wallMsAt(base, timeZone) - base;
       const matching = exact.find((t) => wallMsAt(t, timeZone) - t === preferred);
       if (matching !== undefined) return matching;
     }

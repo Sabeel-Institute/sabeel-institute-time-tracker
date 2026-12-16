@@ -144,6 +144,19 @@ describe('editedEntryTimes — the hour the clocks go back', () => {
     expect(entryMinutes(times.start, times.end)).toBe(75);
   });
 
+  it('keeps the offset side for clocked entries carrying seconds/milliseconds', () => {
+    const second = {
+      start: Date.parse('2026-11-01T07:05:30Z'), // 01:05 CST (second occurrence)
+      end: Date.parse('2026-11-01T07:10:45Z'),
+      dayKey: '2026-11-01',
+      timeZone: 'America/Chicago',
+    };
+    const times = edit(second, { from: '01:08' })!;
+    expect(times.start).toBe(Date.parse('2026-11-01T07:08:00Z'));
+    expect(times.end).toBe(second.end);
+    expect(entryMinutes(times.start, times.end)).toBe(3);
+  });
+
   it('keeps the offset side in a positive-offset fall-back zone too', () => {
     // Europe/Berlin 2026-10-25: 02:50 CEST -> 02:10 CET is 20 minutes.
     const berlin = {
