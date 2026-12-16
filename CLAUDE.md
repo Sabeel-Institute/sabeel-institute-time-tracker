@@ -126,7 +126,9 @@ Do not silently change any of these.
 
 - One Expo codebase (`app/`): Android (local Gradle builds, committed `android/`)
   + iOS (`expo prebuild --platform ios` into a gitignored `app/ios/`, pods pinned by
-  `app/Podfile.lock`, built on GitHub's macOS runners, or by hand on a Mac; `docs/IOS-BUILD.md`)
+  `app/Podfile.lock`; signed builds on GitHub's macOS runners or by hand on a Mac;
+  the debug simulator build also runs locally on Linux through x86Sim — `docs/DEV-TOOLING.md`
+  "The iPhone app on Linux" and ci-tools' README "An iPhone on Linux"; `docs/IOS-BUILD.md`)
   + web via react-native-web (`expo export --platform web` → Firebase Hosting).
   **NO EAS.** Never a bare `npx expo prebuild`: it deletes the committed
   `android/`. Platform seams as `.web.ts(x)` siblings, plus `.ios.tsx` where iOS's
@@ -192,11 +194,15 @@ Do not silently change any of these.
   account, as production does; create the account with the web dev row first.
 - iOS: the project has no Mac of its own. GitHub's macOS runners build, sign and
   upload every release (`.github/workflows/ios.yml`; `testflight=true` on a
-  release tag uploads) and run the simulator flows. On a Mac, the simulator loop
-  in `docs/IOS-BUILD.md` — Metro on its own port (8081 is every Expo project's
+  release tag uploads) and run the simulator flows. The debug simulator app also
+  runs locally on Linux through x86Sim: `scripts/dev.sh ios`, `npx sabeel-ci
+  iphone-linux doctor|start|app|build|tap`, `npx sabeel-ci native-build ios` —
+  `docs/DEV-TOOLING.md` "The iPhone app on Linux" and ci-tools' README "An
+  iPhone on Linux" / "This machine". On a Mac, the simulator loop in
+  `docs/IOS-BUILD.md` — Metro on its own port (8081 is every Expo project's
   default), the app pinned to it with `RCT_jsLocation`, emulators at
   `127.0.0.1`. `npm run check:ios` checks the iOS config; `npm run build:ios`
-  builds an `.ipa` on a Mac.
+  builds a signed `.ipa` on a Mac.
 - Releases, in two steps because main takes changes only by pull request:
   `npx sabeel-ci release X.Y.Z --notes <entry>` writes the version and the iOS
   build number, renders the manual PDF, adds the deploy-log entry (`<entry>`,
