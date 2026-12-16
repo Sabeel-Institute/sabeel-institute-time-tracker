@@ -41,9 +41,11 @@ import {
   shutdown as cleanup,
   startEmulators,
 } from './lib/e2e-stack.mjs';
+import { captureFailure, installFailureHook, watchPage } from './lib/failure.mjs';
 
 const shots = process.env.E2E_SHOTS_DIR ?? join(root, 'shots');
 mkdirSync(shots, { recursive: true });
+installFailureHook('push-e2e', { shotsDir: shots, onExit: () => cleanup(1) });
 process.on('SIGINT', () => cleanup(130));
 
 const results = [];
@@ -79,6 +81,7 @@ async function main() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.grantPermissions(['notifications'], { origin });
   const page = await context.newPage();
+  watchPage(page, 'app');
 
   // ---- an admin, signed in ------------------------------------------------
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
@@ -213,6 +216,7 @@ async function main() {
     // eslint-disable-next-line no-undef -- the worker's own function, run in the worker
     const url = await (await worker()).evaluate((d) => subjectUrl(d), data);
     const fresh = await context.newPage();
+    watchPage(fresh, `fresh-${c.kind}`);
     await fresh.goto(new URL(url, baseUrl).href, { waitUntil: 'domcontentloaded' });
     check(`${c.kind}: the address the worker opens lands on the route (${url})`, await c.landed(fresh));
     // The route is consumed, and what stays is the screen's own address, which a
@@ -240,7 +244,7 @@ async function main() {
   cleanup(failed.length ? 1 : 0);
 }
 
-main().catch((error) => {
-  console.error(error);
+main().catch(async (error) => {
+  await captureFailure(error);
   cleanup(1);
 });

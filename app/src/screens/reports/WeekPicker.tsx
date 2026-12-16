@@ -77,8 +77,44 @@ export function WeekStrip({
 }) {
   const c = useChoosing(range, onChange);
   const perDay = weekMinutes.map((m, i) => m / weeks[i].days);
-  const max = Math.max(1, ...perDay);
   const scroller = useRef<ScrollView>(null);
+  const [viewport, setViewport] = useState(0);
+  const [contentW, setContentW] = useState(0);
+  const [scrollX, setScrollX] = useState(Number.POSITIVE_INFINITY);
+  const [monthX, setMonthX] = useState<Record<string, number>>({});
+  const [weekBox, setWeekBox] = useState<Record<number, { x: number; w: number }>>({});
+  // Start at the recent end, and clamp a stale offset after a resize before it
+  // selects a window that no longer exists.
+  const maxScroll = Math.max(0, contentW - viewport);
+  const offsetX = Number.isFinite(scrollX) ? Math.min(Math.max(0, scrollX), maxScroll) : maxScroll;
+  const windowLeft = offsetX;
+  const windowRight = offsetX + viewport;
+  const measured = Object.keys(weekBox).length > 0;
+
+  /**
+   * Scale the mini-bars to the weeks IN VIEW, not the whole year. One tall week
+   * far to the left of the recent end used to pin every bar's scale even while
+   * scrolled off screen, flattening the visible weeks to tiny slivers. A week
+   * counts while it is wholly or partly in the window, so a tall bar raises the
+   * scale as it slides in; bars outside the window stay clamped to their track.
+   */
+  let peak = 0;
+  if (viewport > 0 && measured) {
+    for (let i = 0; i < weeks.length; i += 1) {
+      const box = weekBox[i];
+      const x = monthX[weeks[i].month];
+      if (!box || x === undefined) continue;
+      const left = x + box.x;
+      const right = left + box.w;
+      if (right >= windowLeft - 0.5 && left <= windowRight + 0.5) {
+        peak = Math.max(peak, perDay[i]);
+      }
+    }
+  } else {
+    peak = Math.max(0, ...perDay);
+  }
+  const max = Math.max(1, peak);
+
   return (
     <View style={styles.gap}>
       <Chips
@@ -89,13 +125,34 @@ export function WeekStrip({
       />
       <ScrollView
         ref={scroller}
+        testID="week-strip"
         horizontal
         contentContainerStyle={styles.strip}
+        scrollEventThrottle={32}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          setViewport((prev) => (prev === w ? prev : w));
+        }}
+        onScroll={(e) => {
+          const x = e.nativeEvent.contentOffset.x;
+          setScrollX((prev) => (prev === x ? prev : x));
+        }}
         // Today's end of the year in view first.
-        onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={(w) => {
+          setContentW((prev) => (prev === w ? prev : w));
+          scroller.current?.scrollToEnd({ animated: false });
+          setScrollX(Math.max(0, w - viewport));
+        }}
       >
         {monthsOf(weeks).map(({ month, indexes }) => (
-          <View key={month} style={[styles.stripMonth, { flexGrow: indexes.length }]}>
+          <View
+            key={month}
+            style={[styles.stripMonth, { flexGrow: indexes.length }]}
+            onLayout={(e) => {
+              const x = e.nativeEvent.layout.x;
+              setMonthX((prev) => (prev[month] === x ? prev : { ...prev, [month]: x }));
+            }}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`All of ${monthName(month)}`}
@@ -112,11 +169,21 @@ export function WeekStrip({
                 return (
                   <Pressable
                     key={w.fromKey}
+                    testID={`week-${w.fromKey}`}
                     accessibilityRole="button"
                     aria-pressed={on}
                     accessibilityLabel={`Week ${w.weekNo} of ${monthName(month)}, ${weekLabel(w)}${w.future ? ', not yet' : ''}`}
                     disabled={w.future}
                     onPress={() => c.pickWeek(i)}
+                    onLayout={(e) => {
+                      const { x, width } = e.nativeEvent.layout;
+                      setWeekBox((prev) => {
+                        const current = prev[i];
+                        return current && current.x === x && current.w === width
+                          ? prev
+                          : { ...prev, [i]: { x, w: width } };
+                      });
+                    }}
                     style={({ pressed }) => [
                       styles.stripWeek,
                       on ? styles.weekIn : null,
@@ -128,10 +195,13 @@ export function WeekStrip({
                   >
                     <View style={styles.miniTrack}>
                       <View
+                        testID={`week-fill-${w.fromKey}`}
                         style={[
                           styles.miniFill,
                           on && end ? styles.miniFillEnd : null,
-                          { height: `${Math.round((perDay[i] / max) * 100)}%` },
+                          {
+                            height: `${Math.min(100, Math.max(0, Math.round((perDay[i] / max) * 100)))}%`,
+                          },
                         ]}
                       />
                     </View>
