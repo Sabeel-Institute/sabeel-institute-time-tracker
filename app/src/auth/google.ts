@@ -111,7 +111,7 @@ export async function signInWithGoogle(): Promise<void> {
       return; // user cancelled / a sign-in is already running
     }
     if (code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-      throw new Error('Google Play services are required to sign in.');
+      throw new Error('Google Play services are required to sign in.', { cause: e });
     }
     throw e;
   }
