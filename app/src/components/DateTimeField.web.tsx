@@ -31,15 +31,18 @@ export function DateTimeField({
   kind,
   value,
   onChange,
+  accessibilityLabel,
 }: {
   kind: 'date' | 'time';
   value: string;
   onChange: (value: string) => void;
+  accessibilityLabel?: string;
 }) {
   return (
     <input
       type={kind}
       value={value}
+      aria-label={accessibilityLabel}
       onChange={(e) => onChange(e.currentTarget.value)}
       style={inputStyle}
     />

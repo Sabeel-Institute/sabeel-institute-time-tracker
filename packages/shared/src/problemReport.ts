@@ -45,6 +45,8 @@ export interface ReportProblemInput {
   text: string;
   platform?: ReportPlatform;
   appVersion?: string;
+  /** Idempotency key for retries of one send; 8-64 safe chars. */
+  requestId?: string;
 }
 
 /**
@@ -113,6 +115,12 @@ export function parseReportInput(data: unknown): { input: ReportProblemInput } |
       return { refusal: 'The app sent an unreadable version.' };
     }
     input.appVersion = d.appVersion;
+  }
+  if (d.requestId != null) {
+    if (typeof d.requestId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(d.requestId)) {
+      return { refusal: 'The app sent an unreadable request id.' };
+    }
+    input.requestId = d.requestId;
   }
   return { input };
 }

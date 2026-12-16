@@ -72,14 +72,29 @@ export async function submitProblemReport(req: CallableRequest, mailer: ReportMa
 
   // Counted from what is stored, and in the same transaction as the write: a
   // count read outside it would let two reports sent together both see four.
-  const ref = db.collection(COLLECTIONS.reports).doc();
+  // A client request id names one report, so a retried call returns the first
+  // one instead of storing/sending a duplicate.
+  const ref = parsed.input.requestId
+    ? db.collection(COLLECTIONS.reports).doc(`${uid}_${parsed.input.requestId}`)
+    : db.collection(COLLECTIONS.reports).doc();
+  let existing: ReportDoc | undefined;
   await db.runTransaction(async (tx) => {
+    if (parsed.input.requestId) {
+      const snap = await tx.get(ref);
+      if (snap.exists) {
+        existing = snap.data() as ReportDoc;
+        return;
+      }
+    }
     const lastHour = await tx.get(
       db.collection(COLLECTIONS.reports).where('uid', '==', uid).where('createdAt', '>', now - HOUR_MS),
     );
     if (lastHour.size >= REPORTS_PER_HOUR) throw new HttpsError('resource-exhausted', TOO_MANY_REPORTS);
     tx.create(ref, report);
   });
+  if (existing) {
+    return { id: ref.id, mail: existing.mail.status === 'pending' ? 'failed' : existing.mail.status };
+  }
 
   let mail: Exclude<ReportMail, { status: 'pending' }>;
   try {

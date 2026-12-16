@@ -392,7 +392,7 @@ export default function App() {
               options={screenOptions('TimesheetReview', 'Review timesheet')}
             >
               {({ route }) => {
-                const p = (route.params ?? {}) as { uid?: string; displayName?: string; periodKey?: string };
+                const p = (route.params ?? {}) as { uid?: string; displayName?: string; periodKey?: string; at?: number };
                 if (!p.uid) return <NoSuchPerson />;
                 return (
                   <TimesheetReviewScreen
@@ -401,6 +401,7 @@ export default function App() {
                     uid={p.uid}
                     displayName={p.displayName ?? ''}
                     periodKey={linkDay(p.periodKey) ?? dayKeyFor(Date.now(), deviceTimeZone())}
+                    at={p.at}
                   />
                 );
               }}

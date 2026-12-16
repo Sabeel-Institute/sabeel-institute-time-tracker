@@ -166,6 +166,29 @@ describe('an active account’s report', () => {
     expect(h.from).toBe('Sabeel Apps No Reply <apps-noreply@oursabeel.com>');
   });
 
+  it('treats a retried request id as the same report: stored once, emailed once', async () => {
+    const uid = freshUid('retry');
+    const email = `${uid}@oursabeel.com`;
+    await profile(uid, 'Retry Test', email);
+    const { sent, mailer } = recorder();
+    const data = { text: TEXT, requestId: 'retry-key-12345' };
+    const first = await submitProblemReport(caller(uid, email, ACTIVE, data), mailer);
+    const second = await submitProblemReport(caller(uid, email, ACTIVE, data), mailer);
+    expect(second).toEqual(first);
+    expect(await stored(uid)).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('refuses a malformed request id', async () => {
+    const uid = freshUid('badkey');
+    await profile(uid, 'Bad Key', `${uid}@oursabeel.com`);
+    const { sent, mailer } = recorder();
+    await expect(
+      submitProblemReport(caller(uid, `${uid}@oursabeel.com`, ACTIVE, { text: TEXT, requestId: 'bad/id' }), mailer),
+    ).rejects.toMatchObject({ code: 'invalid-argument' });
+    expect(sent).toEqual([]);
+  });
+
   it('records what the person may do', async () => {
     const uid = freshUid('admin');
     await profile(uid, 'Admin', `${uid}@oursabeel.com`);

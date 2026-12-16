@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classify } from '../../src/timesheetAudit';
+import { classify, closedEntryTotals } from '../../src/timesheetAudit';
 import type { TimesheetDoc } from '@sabeel/shared';
 
 // The transition table in isolation — no emulator. Every lifecycle edge the
@@ -79,5 +79,16 @@ describe('classify', () => {
 
   it('ignores a no-op with neither side present', () => {
     expect(classify(null, null)).toBeNull();
+  });
+});
+
+describe('closedEntryTotals', () => {
+  it('sums only closed entries and ignores running sessions', () => {
+    expect(closedEntryTotals([
+      { end: 120000, durationMinutes: 60 },
+      { end: null },
+      { end: 180000, durationMinutes: 30 },
+    ])).toEqual({ totalMinutes: 90, entryCount: 2 });
+    expect(closedEntryTotals([])).toEqual({ totalMinutes: 0, entryCount: 0 });
   });
 });

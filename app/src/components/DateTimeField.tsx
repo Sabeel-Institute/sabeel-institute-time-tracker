@@ -16,10 +16,12 @@ export function DateTimeField({
   kind,
   value,
   onChange,
+  accessibilityLabel,
 }: {
   kind: DateTimeKind;
   value: string;
   onChange: (value: string) => void;
+  accessibilityLabel?: string;
 }) {
   const [show, setShow] = useState(false);
 
@@ -31,7 +33,7 @@ export function DateTimeField({
 
   return (
     <>
-      <Pressable onPress={() => setShow(true)} style={styles.field}>
+      <Pressable onPress={() => setShow(true)} style={styles.field} accessibilityLabel={accessibilityLabel}>
         <Text style={styles.value}>{value || (kind === 'date' ? 'Pick a date' : 'Pick a time')}</Text>
       </Pressable>
       {show ? (

@@ -42,6 +42,7 @@ export function TimesheetReviewScreen({
   uid,
   displayName,
   periodKey,
+  at,
 }: {
   reviewerUid: string;
   /** An admin may reopen an approved week, anyone's, as on their own timesheet. */
@@ -50,6 +51,8 @@ export function TimesheetReviewScreen({
   displayName: string;
   /** Initial week; the screen steps freely from here. */
   periodKey: string;
+  /** Changes on every notification tap, to re-anchor an already-open screen. */
+  at?: number;
 }) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [anchor, setAnchor] = useState(periodKey);
@@ -74,7 +77,7 @@ export function TimesheetReviewScreen({
     setRejecting(null);
     setReason('');
     setError(null);
-  }, [uid, periodKey]);
+  }, [uid, periodKey, at]);
   // An error is about the week it happened on; another week starts clear.
   const showWeek = (key: string) => {
     setAnchor(key);

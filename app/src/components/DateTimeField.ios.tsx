@@ -23,10 +23,12 @@ export function DateTimeField({
   kind,
   value,
   onChange,
+  accessibilityLabel,
 }: {
   kind: DateTimeKind;
   value: string;
   onChange: (value: string) => void;
+  accessibilityLabel?: string;
 }) {
   // What the picker shows while the sheet is open. Committed only by Done, so
   // Cancel (or a tap outside the sheet) leaves the field as it was.
@@ -36,7 +38,11 @@ export function DateTimeField({
 
   return (
     <>
-      <Pressable onPress={() => setDraft(toPickerDate(kind, value))} style={styles.field}>
+      <Pressable
+        onPress={() => setDraft(toPickerDate(kind, value))}
+        style={styles.field}
+        accessibilityLabel={accessibilityLabel}
+      >
         <Text style={styles.value}>{value || (kind === 'date' ? 'Pick a date' : 'Pick a time')}</Text>
       </Pressable>
       <Modal visible={draft !== null} transparent animationType="fade" onRequestClose={close}>

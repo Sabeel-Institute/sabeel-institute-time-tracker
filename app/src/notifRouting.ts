@@ -61,6 +61,7 @@ function flush(): void {
         uid: route.uid,
         displayName: route.displayName,
         periodKey: route.periodKey,
+        at: Date.now(),
       });
   }
 }
