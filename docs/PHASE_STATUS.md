@@ -65,6 +65,23 @@ Deploy in order:
 2. Web, Play internal testing and TestFlight from this commit. Builds before
    0.36.1 keep working; the version floor stays at 0.36.0 (36000).
 
+Shipped on 2026-12-16 (US Central), all from `cb90d11`:
+1. Deploy Functions: all 9 callables answered, `probeQueries` read OK on all
+   15 query shapes, and no errors were logged after the deploy.
+2. Firestore rules and indexes deployed from `cb90d11`; the rules compiled,
+   and the indexes deployed to `(default)`.
+3. Deploy Web from the Web run: the site serves `0.36.1 · cb90d11`.
+4. Play internal testing, 0.36.1 (36001): Play's universal APK started
+   cleanly 5 times out of 5 on `v0.36.1 · cb90d11`. GitHub release v0.36.1
+   at `cb90d11`, with that APK and the manual.
+5. TestFlight: 0.36.1 build 36001 uploaded from tag `v0.36.1`.
+
+The iPhone flows on main failed on their first run after the routine native
+dependency update: stale main caches held an app without
+`ReactNativeDependencies.framework` and React Native's prebuilt binaries
+without its tarballs. Clearing both caches rebuilt the debug app and the
+flows passed; the TestFlight build from the tag then passed too.
+
 ### 2026-12-07 — reportTotals retired, the version floor at 0.35.0
 
 - `reportTotals`, the callable Reports asked before v0.35.0, is removed with
