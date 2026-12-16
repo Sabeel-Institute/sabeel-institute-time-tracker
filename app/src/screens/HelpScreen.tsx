@@ -6,7 +6,7 @@ import { HELP_VIDEOS, helpFilmUrl, type HelpAudience, type HelpVariant } from '@
 import type { RootStackParamList } from '../nav';
 import { useLayout } from '../theme/layout';
 import { HelpFilm } from '../components/HelpFilm';
-import { Card, Row, RowList, Screen, SectionTitle, Segmented } from '../components/ui';
+import { Button, Card, Row, RowList, Screen, SectionTitle, Segmented } from '../components/ui';
 import { getTheme, spacing } from '../theme';
 
 const t = getTheme();
@@ -88,12 +88,16 @@ export function HelpFilmScreen({ id }: { id: string }) {
           { value: 'phone', label: 'On a phone' },
           { value: 'computer', label: 'On a computer' },
         ]}
-        onChange={setVariant}
+        onChange={(next) => {
+          setVariant(next);
+          setUnplayable(null);
+        }}
       />
       <View style={styles.room} onLayout={(e) => setRoom(e.nativeEvent.layout)}>
         {unplayable === variant ? (
           <Card>
             <Text style={styles.message}>This film could not be played. Check your connection and try again.</Text>
+            <Button label="Try again" kind="secondary" onPress={() => setUnplayable(null)} />
           </Card>
         ) : room ? (
           <HelpFilm

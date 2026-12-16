@@ -117,6 +117,45 @@ describe('editedEntryTimes — the hour the clocks go back', () => {
     expect(times).toEqual({ start: entry.start, end: entry.end });
     expect(entryMinutes(times.start, times.end)).toBe(20);
   });
+
+  it('editing To stays on the entry’s (CST) side of the repeated hour', () => {
+    expect(edit(entry, { to: '01:20' })).toEqual({
+      start: entry.start,
+      end: Date.parse('2026-11-01T07:20:00Z'),
+    });
+  });
+
+  it('editing From keeps the entry’s side of the repeated hour', () => {
+    expect(edit(entry, { from: '01:40' })).toEqual({
+      start: Date.parse('2026-11-01T06:40:00Z'),
+      end: entry.end,
+    });
+  });
+
+  it('does not silently lose an hour when a To in the repeated hour changes', () => {
+    const long = {
+      start: Date.parse('2026-11-01T05:50:00Z'), // 00:50 CDT
+      end: Date.parse('2026-11-01T07:10:00Z'), // 01:10 CST
+      dayKey: '2026-11-01',
+      timeZone: 'America/Chicago',
+    };
+    const times = edit(long, { to: '01:05' })!;
+    expect(times.end).toBe(Date.parse('2026-11-01T07:05:00Z'));
+    expect(entryMinutes(times.start, times.end)).toBe(75);
+  });
+
+  it('keeps the offset side in a positive-offset fall-back zone too', () => {
+    // Europe/Berlin 2026-10-25: 02:50 CEST -> 02:10 CET is 20 minutes.
+    const berlin = {
+      start: Date.parse('2026-10-25T00:50:00Z'),
+      end: Date.parse('2026-10-25T01:10:00Z'),
+      dayKey: '2026-10-25',
+      timeZone: 'Europe/Berlin',
+    };
+    const times = edit(berlin, { to: '02:20' })!;
+    expect(times.end).toBe(Date.parse('2026-10-25T01:20:00Z'));
+    expect(entryMinutes(times.start, times.end)).toBe(30);
+  });
 });
 
 describe('formInstant', () => {
@@ -128,5 +167,12 @@ describe('formInstant', () => {
     expect(formInstant('2026-10-28', '9:5', tz)).toBeNull();
     expect(formInstant('2026-10-28', '12:60', tz)).toBeNull();
     expect(formInstant('2026-1-28', '09:00', tz)).toBeNull();
+  });
+
+  it('refuses impossible calendar dates instead of rolling them forward', () => {
+    for (const dateKey of ['2026-02-30', '2026-04-31', '2026-02-29']) {
+      expect(formInstant(dateKey, '09:00', tz)).toBeNull();
+    }
+    expect(formInstant('2028-02-29', '09:00', 'UTC')).not.toBeNull();
   });
 });

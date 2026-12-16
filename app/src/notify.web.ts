@@ -170,6 +170,68 @@ export async function enablePush(uid: string): Promise<PushEnableResult> {
 }
 
 /**
+ * The row this browser last registered, persisted so sign-out can remove it
+ * even after permission is revoked or the token rotates.
+ */
+const PUSH_REGISTRATION_KEY = 'sabeel.pushRegistration';
+interface PushRegistration {
+  uid: string;
+  token: string;
+}
+
+function readStoredRegistration(): PushRegistration | null {
+  try {
+    const raw = localStorage.getItem(PUSH_REGISTRATION_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<PushRegistration> | null;
+    return typeof value?.uid === 'string' && typeof value?.token === 'string'
+      ? { uid: value.uid, token: value.token }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeRegistration(registration: PushRegistration | null): void {
+  try {
+    if (registration) localStorage.setItem(PUSH_REGISTRATION_KEY, JSON.stringify(registration));
+    else localStorage.removeItem(PUSH_REGISTRATION_KEY);
+  } catch {
+    // Storage blocked (private window / hardened browser): registration still
+    // works for this page's lifetime; sign-out falls back to the live token.
+  }
+}
+
+/**
+ * A Firestore write resolves only after the server acknowledges it. Offline,
+ * that can be forever; registration is best-effort and the UI must not hang.
+ */
+const ROW_WRITE_GRACE_MS = 4000;
+
+async function fileTokenRow(uid: string, token: string, previousToken?: string): Promise<boolean> {
+  if (previousToken && previousToken !== token) {
+    void deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', previousToken))
+      .catch((e) => captureError(e, { source: 'pushTokenCleanup' }));
+  }
+  const body: PushTokenDoc = { token, platform: 'web', updatedAt: Date.now() };
+  const write = setDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token), body);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      write,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ROW_WRITE_GRACE_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  write.catch((e) => captureError(e, { source: 'registerPush' }));
+  storeRegistration({ uid, token });
+  return true;
+}
+
+/**
  * Take the FCM token for this browser and file it under the user.
  *
  * Callers have already established permission; this half may await freely.
@@ -202,31 +264,45 @@ async function claimToken(uid: string): Promise<boolean> {
     serviceWorkerRegistration: registration,
   });
   if (!token) return false;
-  const body: PushTokenDoc = { token, platform: 'web', updatedAt: Date.now() };
-  await setDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token), body);
-  return true;
+  const previous = readStoredRegistration();
+  const previousToken = previous?.uid === uid ? previous.token : undefined;
+  return fileTokenRow(uid, token, previousToken);
 }
 
 /**
  * Called on sign-out: pushes target the DEVICE/browser, not the session, so
  * without this a shared browser keeps getting the previous account's
- * notifications. getToken here never prompts — the permission check above it is
- * synchronous and bails before anything is asked, and if permission was granted
- * it returns the existing token.
+ * notifications. Prefer the stored token: permission may have been revoked, or
+ * the service worker may not be active, while the old row still exists.
  */
 export async function unregisterPush(uid: string): Promise<void> {
   if (USE_EMULATORS) return;
-  if (!canRequestPush() || Notification.permission !== 'granted') return;
+  const stored = readStoredRegistration();
+  let token = stored?.uid === uid ? stored.token : undefined;
+  if (!token) {
+    if (!canRequestPush() || Notification.permission !== 'granted') return;
+    try {
+      if (!(await isSupported().catch(() => false))) return;
+      await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+      const registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000)),
+      ]);
+      if (!registration) return;
+      token = await getToken(getMessaging(app), {
+        vapidKey: VAPID_PUBLIC_KEY,
+        serviceWorkerRegistration: registration,
+      });
+    } catch (e) {
+      captureError(e, { source: 'unregisterPush' });
+      return;
+    }
+  }
+  if (!token) return;
   try {
-    if (!(await isSupported().catch(() => false))) return;
-    const sw = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
-    const token = await getToken(getMessaging(app), {
-      vapidKey: VAPID_PUBLIC_KEY,
-      serviceWorkerRegistration: sw,
-    });
-    if (!token) return;
     await deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token));
-  } catch {
-    // Nothing registered, nothing to do.
+    storeRegistration(null);
+  } catch (e) {
+    captureError(e, { source: 'unregisterPush' });
   }
 }

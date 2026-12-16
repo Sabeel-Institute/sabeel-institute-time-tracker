@@ -203,6 +203,24 @@ describe('timeEntries — clock in and out', () => {
     expect((await getDoc(doc(db, finishedId(T0)))).data()?.durationMinutes).toBe(30);
   });
 
+  it('one clock-out batch cannot mint extra finished entries for the same session', async () => {
+    await seedSession();
+    const db = alice().firestore();
+    const batch = writeBatch(db);
+    batch.set(doc(db, finishedId(T0)), finishedFrom(runningEntry));
+    batch.set(doc(db, finishedId(T0 + 60000)), finishedFrom(runningEntry, T0 + 60000));
+    batch.delete(doc(db, RUN));
+    await assertFails(batch.commit());
+  });
+
+  it('cannot occupy another person’s running id with a closed entry', async () => {
+    const db = alice().firestore();
+    await assertFails(setDoc(doc(db, 'timeEntries/running_bob'), {
+      ...closedEntry,
+      createdAt: T0,
+    }));
+  });
+
   it('a clock-out cannot change the session’s day, place or activity on the way', async () => {
     await seedSession();
     const db = alice().firestore();
@@ -243,6 +261,14 @@ describe('timeEntries — manual entries and validation', () => {
     await assertFails(
       setDoc(doc(db, 'timeEntries/m5'), { ...runningEntry, durationMinutes: 10 }),
     );
+  });
+
+  it('rejects an entry spanning more than 24 hours even when durationMinutes is small', async () => {
+    await assertFails(setDoc(doc(alice().firestore(), 'timeEntries/overspan'), {
+      ...closedEntry,
+      end: T0 + 25 * 60 * 60 * 1000,
+      durationMinutes: 60,
+    }));
   });
 
   it('M2: durationMinutes cannot exceed the span (inflation blocked)', async () => {

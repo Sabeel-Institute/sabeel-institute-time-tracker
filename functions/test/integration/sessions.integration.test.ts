@@ -113,4 +113,15 @@ describe('closeStaleSessions', () => {
     await closeStaleSessions(NOW);
     expect((await getFirestore().collection('timesheets').doc('alice_2026-07-12').get()).exists).toBe(false);
   });
+
+  it('skips a stale session whose finished entry already exists instead of throwing', async () => {
+    const db = getFirestore();
+    const stale = running(13 * HOUR);
+    await session().set(stale);
+    await db.collection('timeEntries').doc(finishedClockEntryId('alice', stale.start)).set({
+      ...stale, end: NOW, durationMinutes: 13 * 60,
+    });
+    expect(await closeStaleSessions(NOW)).toBe(0);
+    expect((await session().get()).exists).toBe(true);
+  });
 });

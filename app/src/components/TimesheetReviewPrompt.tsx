@@ -111,7 +111,7 @@ export function TimesheetReviewPrompt({
                 detail={times}
                 value={formatDuration(entry.durationMinutes ?? entryMinutes(entry.start, entry.end))}
                 review={messages}
-                accessibilityLabel={[entry.activityName, times, ...messages, 'Edit this entry.'].join('. ')}
+                accessibilityLabel={[entry.activityName, times, ...messages, ...(busy ? [] : ['Edit this entry.'])].join('. ')}
                 onPress={busy ? undefined : () => onEdit(entry.id)}
               />
             );

@@ -15,14 +15,20 @@ export function prefOn(prefs: NotifPrefs | undefined, key: keyof NotifPrefs): bo
   return prefs?.[key] !== false;
 }
 
-/** Local weekday (0=Sun) and hour-of-day for an instant in an IANA timezone. */
-export function localClock(nowMs: number, timeZone: string): { weekday: number; hour: number } {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    weekday: 'short',
-    hour: 'numeric',
-    hour12: false,
-  }).formatToParts(new Date(nowMs));
+/** Local weekday (0=Sun) and hour-of-day for an instant in an IANA timezone; null for an invalid zone. */
+export function localClock(nowMs: number, timeZone: string): { weekday: number; hour: number } | null {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      weekday: 'short',
+      hour: 'numeric',
+      hour12: false,
+    }).formatToParts(new Date(nowMs));
+  } catch (e) {
+    if (e instanceof RangeError) return null;
+    throw e;
+  }
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const weekday = names.indexOf(parts.find((p) => p.type === 'weekday')?.value ?? '');
   // `% 24` guards the h24-vs-h23 hourCycle quirk: some ICU builds render local
@@ -44,7 +50,9 @@ export function localClock(nowMs: number, timeZone: string): { weekday: number; 
  * Tuesday. Daily dedup is the caller's job (lastReminderDayKey).
  */
 export function inReminderWindow(nowMs: number, timeZone: string): boolean {
-  const { weekday, hour } = localClock(nowMs, timeZone);
+  const clock = localClock(nowMs, timeZone);
+  if (!clock) return false;
+  const { weekday, hour } = clock;
   return weekday >= 2 && weekday <= 6 && hour === 10;
 }
 

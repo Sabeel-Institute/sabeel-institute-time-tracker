@@ -9,6 +9,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * answered 'unsupported' whenever the app pointed at the emulators, which hid
  * the whole control from every local run. Both are asserted below.
  */
+const storage = vi.hoisted(() => ({ map: new Map<string, string>() }));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(async (key: string) => storage.map.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      storage.map.set(key, value);
+    }),
+    removeItem: vi.fn(async (key: string) => {
+      storage.map.delete(key);
+    }),
+  },
+}));
 vi.mock('expo-notifications', () => ({
   setNotificationHandler: vi.fn(),
   setNotificationChannelAsync: vi.fn(() => Promise.resolve()),
@@ -38,9 +50,9 @@ vi.mock('./sentry', () => ({ captureError: vi.fn() }));
 vi.mock('./notifRouting', () => ({ openNotifRoute: vi.fn() }));
 
 import * as Notifications from 'expo-notifications';
-import { setDoc } from 'firebase/firestore';
+import { deleteDoc, setDoc } from 'firebase/firestore';
 import { PUSH_CHANNEL_ID, PUSH_CHANNEL_NAME } from '@sabeel/shared';
-import { enablePush, pushPromptState, registerPush } from './notify';
+import { enablePush, pushPromptState, registerPush, unregisterPush } from './notify';
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
 
@@ -55,6 +67,7 @@ function device(opts: { granted: boolean; canAskAgain?: boolean; token?: string 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  storage.map.clear();
   rn.Platform.OS = 'android';
   app.profile = 'development';
   app.release = 0;
@@ -209,6 +222,29 @@ it('is a real id, not an undefined import', () => {
     // nothing" this whole change exists to remove.
     expect(deleted).toContain('fcm_fallback_notification_channel');
     expect(deleted).toContain('expo_notifications_fallback_notification_channel');
+  });
+});
+
+describe('unregisterPush', () => {
+  it('deletes the stored token even when the device can no longer yield one', async () => {
+    storage.map.set('sabeel.pushRegistration', JSON.stringify({ uid: 'user-2', token: 'old-token' }));
+    device({ granted: false });
+    asMock(Notifications.getDevicePushTokenAsync).mockRejectedValue(new Error('no permission'));
+    await unregisterPush('user-2');
+    expect(deleteDoc).toHaveBeenCalledTimes(1);
+    expect(storage.map.has('sabeel.pushRegistration')).toBe(false);
+  });
+
+  it('removes the iPhone simulator row under the emulators too', async () => {
+    vi.resetModules();
+    vi.doMock('./env', () => ({ USE_EMULATORS: true }));
+    const { unregisterPush: unreg } = await import('./notify');
+    vi.doUnmock('./env');
+    rn.Platform.OS = 'ios';
+    storage.map.set('sabeel.pushRegistration', JSON.stringify({ uid: 'user-2', token: 'sim-token' }));
+    device({ granted: true, token: 'sim-token' });
+    await unreg('user-2');
+    expect(deleteDoc).toHaveBeenCalledTimes(1);
   });
 });
 

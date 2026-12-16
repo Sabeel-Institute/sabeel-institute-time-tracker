@@ -13,7 +13,8 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('./firebase', () => ({ db: {} }));
 vi.mock('./liveQuery', () => ({ useLiveDoc: vi.fn(), useLiveQuery: vi.fn() }));
 
-const { clockOut, deleteEntry, ENTRY_CHANGED, SESSION_ALREADY_ENDED, updateEntry } = await import('./entries');
+const { clockIn, clockOut, deleteEntry, ENTRY_CHANGED, SESSION_ALREADY_ENDED, updateEntry } = await import('./entries');
+const { setDoc } = await import('firebase/firestore');
 
 const entry = {
   uid: 'member', id: 'running_member', start: 1000, end: null, dayKey: '2026-07-12', periodKey: '2026-07-12',
@@ -43,6 +44,35 @@ it('clocks out by writing the finished entry and removing the session in one wri
 it('says the timer was already stopped when the rules refuse a stale clock-out', async () => {
   recordingBatch(async () => { throw new FirebaseError('permission-denied', 'denied'); });
   await expect(clockOut(entry)).rejects.toThrow(SESSION_ALREADY_ENDED);
+});
+
+it('clamps a backwards clock correction so clock-out stays writable', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(500);
+  try {
+    const batch = recordingBatch(async () => {});
+    await clockOut(entry);
+    expect(batch.set.mock.calls[0][1]).toMatchObject({ end: 61000, durationMinutes: 1 });
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('caps a stale session at the 24-hour rule limit instead of being refused', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(1000 + 30 * 60 * 60 * 1000);
+  try {
+    const batch = recordingBatch(async () => {});
+    await clockOut(entry);
+    expect(batch.set.mock.calls[0][1]).toMatchObject({ end: 1000 + 24 * 60 * 60 * 1000, durationMinutes: 1440 });
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+it('does not call a second-device clock-in a locked timesheet', async () => {
+  vi.mocked(setDoc).mockRejectedValueOnce(new FirebaseError('permission-denied', 'denied'));
+  await expect(
+    clockIn('member', { id: 'activity', name: 'Activity', status: 'active', createdAt: 1, createdBy: 'admin' }),
+  ).rejects.toThrow(/already running on another device/);
 });
 
 it('rejects a stale correction and a stale deletion of changed hours', async () => {

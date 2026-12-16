@@ -8,6 +8,7 @@ import {
   recordedReviewFor,
   reviewFlagChange,
   reviewTimesheet,
+  timesheetReviewEntries,
   validReviewLimits,
   type TimeEntryDoc,
 } from '../src';
@@ -30,6 +31,19 @@ function work(id: string, day: string, time: string, minutes: number, changes?: 
   const start = epochFor(day, time, timeZone);
   return entry(id, start, start + minutes * 60000, changes);
 }
+
+describe('timesheetReviewEntries — a running timer across a period boundary', () => {
+  it('blocks the next period when a timer started the evening before is still running', () => {
+    const saturday = '2026-11-07';
+    const runningStart = epochFor(saturday, '23:00', timeZone);
+    const running = entry('running', runningStart, null, { dayKey: saturday, periodKey: periodKeyFor(saturday) });
+    const next = { fromKey: '2026-11-08', toKey: '2026-11-14' };
+    const manual = work('manual', '2026-11-08', '00:10', 30);
+    const review = timesheetReviewEntries([running, manual], next, DEFAULT_REVIEW_LIMITS);
+    expect(review.hasRunning).toBe(true);
+    expect(review.entries.map((e) => e.id)).toEqual(['manual']);
+  });
+});
 
 describe('timesheet duration review', () => {
   it('uses exclusive thresholds, includes manual and clock entries, and skips running sessions', () => {

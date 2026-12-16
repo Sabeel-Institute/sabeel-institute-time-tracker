@@ -24,6 +24,9 @@ import {
 import { requireManagerOrAdmin } from './auth';
 import { guarded, sentryDsn } from './sentry';
 
+/** Twelve months of everyone's weeks, the most Reports asks for at once. */
+const MAX_DAYS_EVERYONE = 12 * 31;
+
 function validate(data: unknown): ReportFilter {
   const d = data as Partial<ReportFilter> | null;
   if (!d || !isDayKey(d.fromKey) || !isDayKey(d.toKey)) {
@@ -32,11 +35,21 @@ function validate(data: unknown): ReportFilter {
   if (d.fromKey > d.toKey) {
     throw new HttpsError('invalid-argument', 'fromKey must be on or before toKey.');
   }
+  if (d.uid != null && (typeof d.uid !== 'string' || d.uid.length === 0)) {
+    throw new HttpsError('invalid-argument', 'uid must be a user id.');
+  }
+  if (d.activityId != null && (typeof d.activityId !== 'string' || d.activityId.length === 0)) {
+    throw new HttpsError('invalid-argument', 'activityId must be an activity id.');
+  }
+  const uid = d.uid ?? undefined;
+  if (uid === undefined && addDays(d.fromKey, MAX_DAYS_EVERYONE) <= d.toKey) {
+    throw new HttpsError('invalid-argument', `Everyone's hours come at most ${MAX_DAYS_EVERYONE} days at a time.`);
+  }
   return {
     fromKey: d.fromKey,
     toKey: d.toKey,
-    ...(typeof d.uid === 'string' ? { uid: d.uid } : {}),
-    ...(typeof d.activityId === 'string' ? { activityId: d.activityId } : {}),
+    ...(uid !== undefined ? { uid } : {}),
+    ...(d.activityId != null ? { activityId: d.activityId } : {}),
     ...(d.includeUnapproved === true ? { includeUnapproved: true } : {}),
   };
 }
@@ -149,9 +162,6 @@ export async function buildCsv(input: ReportFilter): Promise<string> {
   return lines.join('\n');
 }
 
-/** Twelve months of everyone's weeks, the most Reports asks for at once. */
-const MAX_DAYS_EVERYONE = 12 * 31;
-
 function validateWeeks(data: unknown): ReportWeeksRequest {
   const d = data as Partial<ReportWeeksRequest> | null;
   if (!d || !isDayKey(d.fromKey) || !isDayKey(d.toKey)) {
@@ -160,13 +170,14 @@ function validateWeeks(data: unknown): ReportWeeksRequest {
   if (d.fromKey > d.toKey) {
     throw new HttpsError('invalid-argument', 'fromKey must be on or before toKey.');
   }
-  if (d.uid !== undefined && (typeof d.uid !== 'string' || d.uid === '')) {
+  if (d.uid != null && (typeof d.uid !== 'string' || d.uid === '')) {
     throw new HttpsError('invalid-argument', 'uid must be a user id.');
   }
-  if (d.uid === undefined && addDays(d.fromKey, MAX_DAYS_EVERYONE) <= d.toKey) {
+  const uid = d.uid ?? undefined;
+  if (uid === undefined && addDays(d.fromKey, MAX_DAYS_EVERYONE) <= d.toKey) {
     throw new HttpsError('invalid-argument', `Everyone's weeks come at most ${MAX_DAYS_EVERYONE} days at a time.`);
   }
-  return { fromKey: d.fromKey, toKey: d.toKey, ...(d.uid !== undefined ? { uid: d.uid } : {}) };
+  return { fromKey: d.fromKey, toKey: d.toKey, ...(uid !== undefined ? { uid } : {}) };
 }
 
 /**

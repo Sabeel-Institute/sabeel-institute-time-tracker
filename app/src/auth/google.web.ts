@@ -11,14 +11,17 @@ import {
 import { ALLOWED_EMAIL_DOMAIN } from '@sabeel/shared';
 import { auth } from '../firebase';
 import { captureError } from '../sentry';
+import { rememberRedirectSignInError } from './redirectError';
 
 export const REAL_GOOGLE_AVAILABLE = true;
 
 // A failed signInWithRedirect surfaces ONLY here, on the page load after the
-// bounce back — without this call the user silently lands on the sign-in
-// screen and nothing reaches Sentry. (Success needs no handling; the auth
-// listener picks it up.)
-getRedirectResult(auth).catch((e) => captureError(e, { source: 'redirectSignIn' }));
+// bounce back — record it both for Sentry and for SignInScreen to show. (Success
+// needs no handling; the auth listener picks it up.)
+getRedirectResult(auth).catch((e) => {
+  rememberRedirectSignInError(e);
+  captureError(e, { source: 'redirectSignIn' });
+});
 
 /** Web keeps no Google session of its own — Firebase sign-out is enough. */
 export async function googleSignOut(): Promise<void> {}

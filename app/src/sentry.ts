@@ -4,8 +4,11 @@
 // builds upload their source maps (app/android/app/build.gradle's sentry.gradle,
 // Xcode's Sentry phase), so their stacks read as source.
 import * as Sentry from '@sentry/react-native';
+import { USE_EMULATORS } from './env';
 
-const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE;
+// Off for a build pointed at the emulators, like the web sibling: otherwise
+// local Maestro/simulator runs file their test errors into production Sentry.
+const dsn = USE_EMULATORS ? undefined : process.env.EXPO_PUBLIC_SENTRY_DSN_NATIVE;
 
 export function initSentry(): void {
   if (!dsn) return;

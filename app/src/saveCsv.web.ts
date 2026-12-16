@@ -8,6 +8,8 @@ export async function saveCsv(filename: string, csv: string): Promise<string> {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Some browsers open the blob asynchronously; revoking in the same task can
+  // cancel the download or produce an empty file.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
   return `Downloaded ${filename}`;
 }

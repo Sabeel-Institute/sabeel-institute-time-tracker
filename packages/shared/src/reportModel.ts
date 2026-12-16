@@ -271,9 +271,9 @@ export function withEveryone(people: ReportPerson[], data: ReportWeeks): ReportP
   for (const s of data.sheets) if (!known.has(s.uid)) extra.add(s.uid);
   return [
     ...people,
-    // Told apart by the start of their id, so two never read as one in a file.
+    // The whole id keeps two removed accounts from reading as one in a file.
     ...[...extra].map((uid) => ({ uid,
-      name: `Removed account ${uid.slice(0, 6)}`,
+      name: `Removed account ${uid}`,
       email: '',
       joinedKey: null,
       active: false,
@@ -327,13 +327,15 @@ export function indexReport(data: ReportWeeks, eligible: ReadonlySet<string>): R
       const byActivity = hours.get(key) ?? NO_HOURS;
       const sheet = sheets.get(key);
       let state: WeekState;
-      if (week.future) state = 'future';
-      else if (sheet?.status === 'submitted') {
+      // Actual data wins over the viewer's calendar: a colleague ahead in time
+      // can have logged and approved a week that is still 'future' here.
+      if (sheet?.status === 'submitted') {
         const stuck = waitingState(sheet, approverFor(person.uid, person), eligible).kind === 'stuck';
         state = stuck ? 'stuck' : 'submitted';
       } else if (sheet) state = sheet.status;
+      else if (minutes > 0) state = week.current ? 'open' : 'draft';
+      else if (week.future) state = 'future';
       else if (week.current) state = 'open';
-      else if (minutes > 0) state = 'draft';
       else if (person.joinedKey && week.toKey < person.joinedKey) state = 'before';
       else state = 'nohours';
       return sheet ? { state, minutes, byActivity, sheet } : { state, minutes, byActivity };
@@ -565,6 +567,20 @@ export function readiness(p: Payroll): { tone: 'progress' | 'ready' | 'waiting';
     };
   }
   if (p.open.length === 0) {
+    if (p.pending > 0 && p.approvedWeeks === 0) {
+      return {
+        tone: 'waiting',
+        headline: 'Nothing approved for payroll yet',
+        subline: `${name} has hours logged but no approved timesheet; they would be left out.`,
+      };
+    }
+    if (p.pending > 0) {
+      return {
+        tone: 'ready',
+        headline: 'Ready for payroll',
+        subline: `Every timesheet that can be approved is approved; ${formatHours(p.pending)} hours not approved are left out.`,
+      };
+    }
     return {
       tone: 'ready',
       headline: 'Ready for payroll',
@@ -614,7 +630,7 @@ export function summarize(
     for (const person of people) {
       const c = index.cell(person, week);
       const m = counted(c, activityId);
-      if (!m) continue;
+      if (!m || (c.state !== 'approved' && !isPending(c.state))) continue;
       let pp = perPerson.get(person.uid);
       if (!pp) perPerson.set(person.uid, (pp = { approved: 0, pending: 0 }));
       if (c.state === 'approved') {
@@ -623,7 +639,7 @@ export function summarize(
         for (const [a, mins] of Object.entries(c.byActivity)) {
           if (!activityId || a === activityId) perActivity.set(a, (perActivity.get(a) ?? 0) + mins);
         }
-      } else if (isPending(c.state)) {
+      } else {
         sum.pending += m;
         pp.pending += m;
       }
@@ -671,9 +687,8 @@ export function personMonths(index: ReportIndex, person: ReportPerson, months: s
     .reverse()
     .map((month) => {
       const weeks = weeksOfMonth(month, todayKey)
-        .filter((w) => !w.future)
         .map((week) => ({ week, cell: index.cell(person, week) }))
-        .filter((w) => w.cell.state !== 'before')
+        .filter((w) => w.cell.state !== 'future' && w.cell.state !== 'before')
         .reverse();
       return {
         month,

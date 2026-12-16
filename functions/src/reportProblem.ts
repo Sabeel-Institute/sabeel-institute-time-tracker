@@ -90,7 +90,9 @@ export async function submitProblemReport(req: CallableRequest, mailer: ReportMa
     mail = { status: 'failed', error };
     await reportError(e);
   }
-  await ref.update({ mail });
+  // The email was already attempted; a failure to record its outcome must not
+  // make the caller think the report wasn't sent and retry it.
+  await ref.update({ mail }).catch((e) => reportError(e));
   return { id: ref.id, mail: mail.status };
 }
 

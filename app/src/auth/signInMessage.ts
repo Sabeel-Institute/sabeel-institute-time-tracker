@@ -61,6 +61,10 @@ export function signInMessage(e: unknown): { text: string; report: boolean } {
         : { text: (e as Error).message || 'Sign-in failed. Try again.', report: true };
     case 'auth/too-many-requests':
       return { text: 'Too many attempts. Wait a few minutes and try again.', report: false };
+    case 'auth/user-disabled':
+      return { text: 'This account has been disabled. Contact your administrator.', report: false };
+    case 'auth/operation-not-allowed':
+      return { text: 'This sign-in method is not available for this account. Contact your administrator.', report: false };
     case 'auth/network-request-failed':
     case 'functions/unavailable':
     case 'functions/deadline-exceeded':
@@ -70,7 +74,10 @@ export function signInMessage(e: unknown): { text: string; report: boolean } {
       // "internal"; that is no sentence to show anybody. Reported, because it
       // can also be a real fault.
       return { text: UNREACHABLE_MESSAGE, report: true };
-    default:
-      return { text: (e as Error).message || 'Sign-in failed. Try again.', report: true };
+    default: {
+      const raw = (e as Error).message || 'Sign-in failed. Try again.';
+      const text = code.startsWith('functions/') ? raw.replace(/\s*\[\d+\]\s*$/, '') : raw;
+      return { text, report: true };
+    }
   }
 }

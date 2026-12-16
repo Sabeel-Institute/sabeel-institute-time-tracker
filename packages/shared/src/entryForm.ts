@@ -1,7 +1,7 @@
 // The hours forms (add hours, edit an entry) show a date and two HH:MM times in
 // the timezone the work happened in. These turn those fields into instants and
 // back, for both forms alike.
-import { addDays, dayKeyFor, epochFor, timeOfDayFor } from './time';
+import { addDays, dayKeyFor, epochFor, isDayKey, timeOfDayFor } from './time';
 
 /** A form's date and its From and To times. */
 export interface EntryFormTimes {
@@ -28,9 +28,14 @@ function wallMinutes(hhmm: string): number | null {
 }
 
 /** A form's date and wall time as an instant in `timeZone`, or null when either is not valid. */
-export function formInstant(dateKey: string, hhmm: string, timeZone: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || wallMinutes(hhmm) === null) return null;
-  const ms = epochFor(dateKey, hhmm, timeZone);
+export function formInstant(
+  dateKey: string,
+  hhmm: string,
+  timeZone: string,
+  preferEpoch?: number,
+): number | null {
+  if (!isDayKey(dateKey) || wallMinutes(hhmm) === null) return null;
+  const ms = epochFor(dateKey, hhmm, timeZone, preferEpoch);
   return Number.isFinite(ms) ? ms : null;
 }
 
@@ -67,7 +72,7 @@ export function editedEntryTimes(
   const start =
     sameDate && form.from === was.from
       ? entry.start
-      : formInstant(form.dateKey, form.from, entry.timeZone);
+      : formInstant(form.dateKey, form.from, entry.timeZone, entry.start);
   if (start === null) return null;
   if (sameDate && form.to === was.to) return { start, end: entry.end };
 
@@ -76,6 +81,8 @@ export function editedEntryTimes(
   if (from === null || to === null) return null;
   const overnight = dayKeyFor(entry.end, entry.timeZone) !== entry.dayKey;
   const endKey = overnight && to <= from ? addDays(form.dateKey, 1) : form.dateKey;
-  const end = formInstant(endKey, form.to, entry.timeZone);
+  // Keep the entry's side of a repeated fall-back hour when only the other time
+  // was edited, rather than hopping an hour and silently changing duration.
+  const end = formInstant(endKey, form.to, entry.timeZone, entry.end);
   return end === null ? null : { start, end };
 }

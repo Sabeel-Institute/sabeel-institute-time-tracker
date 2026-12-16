@@ -24,6 +24,8 @@ export async function closeStaleSession(entryId: string, now: number): Promise<b
   const result = await db.runTransaction(async (tx) => {
     const session = (await tx.get(sessionRef)).data() as TimeEntryDoc | undefined;
     if (!session || session.end !== null || session.start > now - CAP_MS) return null;
+    const finishedRef = entries.doc(finishedClockEntryId(session.uid, session.start));
+    if ((await tx.get(finishedRef)).exists) return null;
 
     const sheetRef = db.collection(COLLECTIONS.timesheets).doc(session.uid + '_' + session.periodKey);
     const sheet = (await tx.get(sheetRef)).data() as TimesheetDoc | undefined;
@@ -43,8 +45,21 @@ export async function closeStaleSession(entryId: string, now: number): Promise<b
       });
       reconciled = { totalMinutes: closed.reduce((sum, minutes) => sum + minutes, 0), entryCount: closed.length };
     }
-    tx.create(entries.doc(finishedClockEntryId(session.uid, session.start)), {
-      ...session, end, durationMinutes, autoClosed: true, updatedAt: now,
+    tx.create(finishedRef, {
+      uid: session.uid,
+      activityId: session.activityId,
+      activityName: session.activityName,
+      start: session.start,
+      end,
+      durationMinutes,
+      timeZone: session.timeZone,
+      dayKey: session.dayKey,
+      periodKey: session.periodKey,
+      source: session.source,
+      ...(session.note !== undefined ? { note: session.note } : {}),
+      createdAt: session.createdAt,
+      updatedAt: now,
+      autoClosed: true,
     });
     tx.delete(sessionRef);
     if (reconciled) tx.update(sheetRef, { ...reconciled, updatedAt: now });
@@ -73,7 +88,12 @@ export async function closeStaleSessions(now: number): Promise<number> {
     .get();
   let closed = 0;
   for (const doc of snap.docs) {
-    if (await closeStaleSession(doc.id, now)) closed++;
+    try {
+      if (await closeStaleSession(doc.id, now)) closed++;
+    } catch (e) {
+      // One unclosable session must not block the rest of the hourly sweep.
+      await reportError(e);
+    }
   }
   return closed;
 }

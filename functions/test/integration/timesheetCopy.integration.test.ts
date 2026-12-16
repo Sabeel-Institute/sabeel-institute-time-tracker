@@ -67,6 +67,20 @@ describe('copy previous week', () => {
     expect((await destination()).docs.map((entry) => entry.data().note)).toEqual(['New manual entry']);
   });
 
+  it('refuses an oversized week with a clear error instead of exceeding the transaction limit', async () => {
+    const batch = getFirestore().batch();
+    for (let i = 0; i < 401; i++) {
+      batch.set(entries().doc(`bulk-${i}`), {
+        ...original,
+        start: original.start + i * 60000,
+        end: (original.end as number) + i * 60000,
+      });
+    }
+    await batch.commit();
+    await expect(copyPreviousWeek(uid, target)).rejects.toMatchObject({ code: 'failed-precondition' });
+    expect((await destination()).empty).toBe(true);
+  });
+
   it('rejects locked, inactive and invalid destinations even if they contain no hours', async () => {
     const db = getFirestore();
     const lock = db.doc('timesheets/' + uid + '_' + target);

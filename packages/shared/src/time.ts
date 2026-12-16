@@ -36,12 +36,16 @@ export function dayKeyFor(epochMs: number, timeZone: string): string {
 
 /** 'HH:MM' (24h) of an instant in a given IANA timezone. */
 export function timeOfDayFor(epochMs: number, timeZone: string): string {
-  return cachedFormat(timeOfDayFormats, timeZone, () => new Intl.DateTimeFormat('en-GB', {
+  const parts = cachedFormat(timeOfDayFormats, timeZone, () => new Intl.DateTimeFormat('en-GB', {
     timeZone,
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
-  })).format(new Date(epochMs));
+  })).formatToParts(new Date(epochMs));
+  const hour = parts.find((p) => p.type === 'hour')?.value ?? '00';
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '00';
+  // Some ICU builds format midnight as 24:xx under hour12:false.
+  return `${hour === '24' ? '00' : hour}:${minute}`;
 }
 
 /** Use UTC for display when an older stored timezone is unavailable. */
@@ -199,26 +203,41 @@ export function dayLabel(dayKey: string, currentYear?: number): string {
   return format.format(utcDay(dayKey));
 }
 
+function wallMsAt(epochMs: number, timeZone: string): number {
+  const { y, m, d } = parseDayKey(dayKeyFor(epochMs, timeZone));
+  const [h, min] = timeOfDayFor(epochMs, timeZone).split(':').map(Number);
+  return Date.UTC(y, m - 1, d, h, min);
+}
+
 /**
  * The instant corresponding to a wall-clock time in a given IANA timezone.
- * Inverse of dayKeyFor/timeOfDayFor, found by correcting a UTC guess against
- * how it formats back in that timezone (converges in ≤2 steps; DST-gap times
- * that don't exist resolve to the shifted clock).
+ * Inverse of dayKeyFor/timeOfDayFor. A repeated fall-back time resolves to the
+ * first occurrence unless `preferEpoch` names an offset side (same UTC offset)
+ * to keep; a nonexistent spring-forward gap time shifts forward by the gap.
  */
-export function epochFor(dayKey: string, hhmm: string, timeZone: string): number {
+export function epochFor(dayKey: string, hhmm: string, timeZone: string, preferEpoch?: number): number {
   const { y, m, d } = parseDayKey(dayKey);
   const [h, min] = hhmm.split(':').map(Number);
-  const wantWall = Date.UTC(y, m - 1, d) / 60000 + h * 60 + min;
-  let guess = Date.UTC(y, m - 1, d, h, min);
-  for (let i = 0; i < 3; i++) {
-    const gotKey = parseDayKey(dayKeyFor(guess, timeZone));
-    const [gh, gm] = timeOfDayFor(guess, timeZone).split(':').map(Number);
-    const gotWall = Date.UTC(gotKey.y, gotKey.m - 1, gotKey.d) / 60000 + gh * 60 + gm;
-    const diffMinutes = wantWall - gotWall;
-    if (diffMinutes === 0) break;
-    guess += diffMinutes * 60000;
+  const wantWall = Date.UTC(y, m - 1, d, h, min);
+  // Offsets a day either side capture both sides of a DST transition.
+  const offsets = new Set<number>();
+  for (const hours of [-24, -12, 0, 12, 24]) {
+    const probe = wantWall + hours * 60 * 60 * 1000;
+    offsets.add(wallMsAt(probe, timeZone) - probe);
   }
-  return guess;
+  const candidates = [...offsets].map((offset) => wantWall - offset);
+  const exact = candidates.filter((t) => wallMsAt(t, timeZone) === wantWall);
+  if (exact.length > 0) {
+    if (preferEpoch !== undefined) {
+      const preferred = wallMsAt(preferEpoch, timeZone) - preferEpoch;
+      const matching = exact.find((t) => wallMsAt(t, timeZone) - t === preferred);
+      if (matching !== undefined) return matching;
+    }
+    return Math.min(...exact);
+  }
+  // Nonexistent wall time: choose the later candidate, i.e. the shifted-forward
+  // clock time (02:30 in a spring gap becomes 03:30, not 01:30).
+  return Math.max(...candidates);
 }
 
 /** Whole minutes between two instants, rounded to the nearest minute. */

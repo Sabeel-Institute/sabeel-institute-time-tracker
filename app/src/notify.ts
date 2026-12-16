@@ -5,6 +5,7 @@
 // throws — notifications are best-effort and must not disturb sign-in.
 import { useEffect } from 'react';
 import { Linking, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ApplicationReleaseType,
   getIosApplicationReleaseTypeAsync,
@@ -50,9 +51,16 @@ export function useNotifTaps(): void {
       if (live && r) handleResponse(r);
     });
     const sub = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    // FCM/APNs can rotate the device token while the app runs; keep the row
+    // pointed at the current token instead of leaving the old one behind.
+    const tokenSub = Notifications.addPushTokenListener((token) => {
+      if (typeof token.data !== 'string' || !token.data) return;
+      void handleDeviceToken(token.data).catch((e) => captureError(e, { source: 'pushTokenListener' }));
+    });
     return () => {
       live = false;
       sub.remove();
+      tokenSub.remove();
     };
   }, []);
 }
@@ -181,6 +189,84 @@ async function apnsEnvironment(): Promise<ApnsEnvironment> {
 }
 
 /**
+ * The row this device last registered under its token, persisted so sign-out
+ * can remove the right row even after permission is revoked, the token rotates,
+ * or the app restarts.
+ */
+const PUSH_REGISTRATION_KEY = 'sabeel.pushRegistration';
+interface PushRegistration {
+  uid: string;
+  token: string;
+}
+let activeRegistration: PushRegistration | null = null;
+
+function parseRegistration(raw: string | null): PushRegistration | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<PushRegistration> | null;
+    return typeof value?.uid === 'string' && typeof value?.token === 'string'
+      ? { uid: value.uid, token: value.token }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readStoredRegistration(): Promise<PushRegistration | null> {
+  try {
+    return parseRegistration(await AsyncStorage.getItem(PUSH_REGISTRATION_KEY));
+  } catch {
+    return null;
+  }
+}
+
+async function storeRegistration(registration: PushRegistration | null): Promise<void> {
+  activeRegistration = registration;
+  try {
+    if (registration) await AsyncStorage.setItem(PUSH_REGISTRATION_KEY, JSON.stringify(registration));
+    else await AsyncStorage.removeItem(PUSH_REGISTRATION_KEY);
+  } catch {
+    // Storage unavailable; the in-memory copy still covers this run.
+  }
+}
+
+/**
+ * A Firestore write resolves only after the server acknowledges it. Offline,
+ * that can be forever; registration is best-effort and the UI must not hang.
+ */
+const ROW_WRITE_GRACE_MS = 4000;
+
+async function fileTokenRow(uid: string, token: string, previousToken?: string): Promise<void> {
+  if (previousToken && previousToken !== token) {
+    void deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', previousToken))
+      .catch((e) => captureError(e, { source: 'pushTokenCleanup' }));
+  }
+  const write = setDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token), await deviceRow(token));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      write,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ROW_WRITE_GRACE_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  write.catch((e) => captureError(e, { source: 'registerPush' }));
+  await storeRegistration({ uid, token });
+}
+
+async function handleDeviceToken(token: string): Promise<void> {
+  if (USE_EMULATORS && Platform.OS !== 'ios') return;
+  const current = activeRegistration ?? (await readStoredRegistration());
+  if (!current || current.token === token) return;
+  const perm = await Notifications.getPermissionsAsync();
+  if (!perm.granted) return;
+  await fileTokenRow(current.uid, token, current.token);
+}
+
+/**
  * Register this device for push. Asks for permission only when `prompt` is true,
  * which only `enablePush` (a press) passes; at sign-in a device that has not
  * allowed notifications yet is simply not registered.
@@ -214,7 +300,9 @@ export async function registerPush(uid: string, prompt = false): Promise<boolean
     if (USE_EMULATORS && Platform.OS !== 'ios') return false;
     const { data: token } = await Notifications.getDevicePushTokenAsync();
     if (typeof token !== 'string' || !token) return false;
-    await setDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token), await deviceRow(token));
+    const previous = activeRegistration ?? (await readStoredRegistration());
+    const previousToken = previous?.uid === uid ? previous.token : undefined;
+    await fileTokenRow(uid, token, previousToken);
     return true;
   } catch (e) {
     captureError(e, { source: 'registerPush' });
@@ -227,12 +315,22 @@ export async function registerPush(uid: string, prompt = false): Promise<boolean
  * this a shared phone keeps getting the previous account's notifications.
  */
 export async function unregisterPush(uid: string): Promise<void> {
-  if (USE_EMULATORS) return;
+  if (USE_EMULATORS && Platform.OS !== 'ios') return;
+  const cached = activeRegistration;
+  const stored = cached?.uid === uid ? cached : await readStoredRegistration();
+  let currentToken: string | undefined;
   try {
-    const { data: token } = await Notifications.getDevicePushTokenAsync();
-    if (typeof token !== 'string' || !token) return;
-    await deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token));
+    const { data } = await Notifications.getDevicePushTokenAsync();
+    if (typeof data === 'string' && data) currentToken = data;
   } catch {
-    // Permission never granted / no token — nothing registered, nothing to do.
+    // Permission never granted / no token — nothing more to ask the device.
   }
+  const tokens = new Set<string>();
+  if (stored?.uid === uid) tokens.add(stored.token);
+  if (currentToken) tokens.add(currentToken);
+  for (const token of tokens) {
+    await deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token))
+      .catch((e) => captureError(e, { source: 'unregisterPush' }));
+  }
+  await storeRegistration(null);
 }

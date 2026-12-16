@@ -127,41 +127,48 @@ export const weeklyReminder = onSchedule(
       // the schedule still reporting success every hour. Count them so "nobody is
       // reachable" is a signal rather than a silence.
       let noTimeZone = 0;
+      let failed = 0;
       let sent = 0;
       for (const snap of users.docs) {
-        const user = snap.data() as UserDoc;
-        if (!user.timeZone) {
-          noTimeZone++;
-          continue;
-        }
-        if (!prefOn(user.notifPrefs, 'reminder')) continue;
-        if (!inReminderWindow(now, user.timeZone)) continue;
-        const todayKey = dayKeyFor(now, user.timeZone);
-        const prev = reminderPeriod(todayKey);
-        if (user.lastReminderDayKey === todayKey) continue;
+        try {
+          const user = snap.data() as UserDoc;
+          if (!user.timeZone) {
+            noTimeZone++;
+            continue;
+          }
+          if (!prefOn(user.notifPrefs, 'reminder')) continue;
+          if (!inReminderWindow(now, user.timeZone)) continue;
+          const todayKey = dayKeyFor(now, user.timeZone);
+          const prev = reminderPeriod(todayKey);
+          if (user.lastReminderDayKey === todayKey) continue;
 
-        const sheet = await db.collection('timesheets').doc(`${snap.id}_${prev.fromKey}`).get();
-        const status = sheet.exists ? (sheet.data() as TimesheetDoc).status : null;
-        let hasEntries = false;
-        if (status === null) {
-          const entries = await db
-            .collection('timeEntries')
-            .where('uid', '==', snap.id)
-            .where('dayKey', '>=', prev.fromKey)
-            .where('dayKey', '<=', prev.toKey)
-            .limit(1)
-            .get();
-          hasEntries = !entries.empty;
-        }
-        if (!reminderEligible(status, hasEntries)) continue;
+          const sheet = await db.collection('timesheets').doc(`${snap.id}_${prev.fromKey}`).get();
+          const status = sheet.exists ? (sheet.data() as TimesheetDoc).status : null;
+          let hasEntries = false;
+          if (status === null) {
+            const entries = await db
+              .collection('timeEntries')
+              .where('uid', '==', snap.id)
+              .where('dayKey', '>=', prev.fromKey)
+              .where('dayKey', '<=', prev.toKey)
+              .limit(1)
+              .get();
+            hasEntries = !entries.empty;
+          }
+          if (!reminderEligible(status, hasEntries)) continue;
 
-        await sendToUser(snap.id, texts.reminder(prev));
-        await snap.ref.update({ lastReminderDayKey: todayKey });
-        sent++;
+          await sendToUser(snap.id, texts.reminder(prev));
+          await snap.ref.update({ lastReminderDayKey: todayKey });
+          sent++;
+        } catch (e) {
+          // One bad profile/device must not stop the sweep for everyone after it.
+          failed++;
+          await reportError(e);
+        }
       }
 
-      if (noTimeZone > 0) {
-        console.log(`weeklyReminder: sent ${sent}, skipped ${noTimeZone} with no timezone`);
+      if (noTimeZone > 0 || failed > 0) {
+        console.log(`weeklyReminder: sent ${sent}, skipped ${noTimeZone} with no timezone, ${failed} failed`);
       }
       // Every active account unreachable means the timezone write is broken, not
       // that everyone is new. That is a dead feature, and it would never surface

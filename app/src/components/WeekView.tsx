@@ -206,7 +206,7 @@ function EntryRow({
       warn={conflictMessage}
       review={review}
       onPress={entry.end !== null ? onPress : undefined}
-      accessibilityLabel={[`${entry.activityName}, ${times}`, conflictMessage, ...(review ?? []), 'Edit this entry.'].filter(Boolean).join('. ')}
+      accessibilityLabel={[`${entry.activityName}, ${times}`, conflictMessage, ...(review ?? []), ...(onPress ? ['Edit this entry.'] : [])].filter(Boolean).join('. ')}
     />
   );
 }

@@ -7,6 +7,7 @@ import {
   approverFor,
   dayKeyFor,
   deviceTimeZone,
+  entryDisplayTimeZone,
   formatDuration,
   periodRangeFor,
   recordedReviewFor,
@@ -52,7 +53,9 @@ export function TimesheetReviewScreen({
 }) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [anchor, setAnchor] = useState(periodKey);
-  const todayKey = dayKeyFor(Date.now(), deviceTimeZone());
+  const owner = useUser(uid);
+  const shownName = owner?.displayName ?? displayName;
+  const todayKey = dayKeyFor(Date.now(), entryDisplayTimeZone(owner?.timeZone ?? deviceTimeZone()));
   const period = periodRangeFor(anchor);
   const sheet = useTimesheet(uid, period.fromKey);
   const status = sheet === undefined ? undefined : (sheet?.status ?? 'draft');
@@ -76,6 +79,7 @@ export function TimesheetReviewScreen({
   const showWeek = (key: string) => {
     setAnchor(key);
     setRejecting(null);
+    setReason('');
     setError(null);
   };
 
@@ -133,7 +137,6 @@ export function TimesheetReviewScreen({
   // Who has the week. Only they or an admin may decide it; a week whose holder
   // may no longer approve waits for its person to be given a new approver,
   // which an admin (or a manager, for a non-admin) can do from here.
-  const owner = useUser(uid);
   const approvers = useApprovers();
   const eligible = useEligibleApprovers();
   const holder = useUser(sheet?.status === 'submitted' ? sheet.approverUid : uid);
@@ -163,7 +166,7 @@ export function TimesheetReviewScreen({
       await setApprover(uid, approverUid);
     } catch (e) {
       setError((e as { code?: string }).code === 'permission-denied'
-        ? `You can no longer choose who approves ${displayName}'s timesheets.`
+        ? `You can no longer choose who approves ${shownName}'s timesheets.`
         : weekActionMessage(e));
     } finally {
       setReassigning(false);
@@ -173,7 +176,7 @@ export function TimesheetReviewScreen({
   const shown = status ? sheetStatus(status) : null;
   return (
     <Screen
-      title={displayName}
+      title={shownName}
       subtitle={
         shown ? (
           <View style={styles.lede}>
@@ -202,7 +205,7 @@ export function TimesheetReviewScreen({
         <View style={styles.decision}>
           <Notice tone="info">
             {holderName} can no longer approve timesheets, so this week is waiting for a new approver.
-            {canReassign ? ` Choose who approves ${displayName}'s timesheets below.` : ' An admin can choose one for them.'}
+            {canReassign ? ` Choose who approves ${shownName}'s timesheets below.` : ' An admin can choose one for them.'}
             {admin ? ' You can also approve or reject it yourself.' : ''}
           </Notice>
           {canReassign ? (
@@ -228,7 +231,7 @@ export function TimesheetReviewScreen({
       {sheet && canDecide ? (
         <View style={styles.decision}>
           <Text style={styles.hint}>
-            Check the days below, then approve the week, or reject it with a reason {displayName} will see.
+            Check the days below, then approve the week, or reject it with a reason {shownName} will see.
           </Text>
           {recordedSubmission && recordedSubmission.flags.length > 0 ? (
             <Text style={styles.hint}>Member confirmed the flagged hours on {new Date(recordedSubmission.at).toLocaleDateString()}.</Text>
@@ -247,6 +250,7 @@ export function TimesheetReviewScreen({
             disabled={saving}
             onPress={() => {
               setError(null);
+              setReason('');
               setRejecting(target);
             }}
           />
@@ -290,10 +294,10 @@ export function TimesheetReviewScreen({
 
       {!canEdit ? null : (
         <Button
-          label={`Add hours for ${displayName}`}
+          label={`Add hours for ${shownName}`}
           kind="quiet"
           onPress={() =>
-            nav.navigate('ManualEntry', { forUid: uid, forName: displayName, dayKey: openingDay(period, todayKey) })
+            nav.navigate('ManualEntry', { forUid: uid, forName: shownName, dayKey: openingDay(period, todayKey) })
           }
         />
       )}
@@ -309,9 +313,17 @@ export function TimesheetReviewScreen({
         onConfirm={approve}
         onEdit={editEntry}
       />
-      <Sheet visible={rejecting === target} title="Reject timesheet" onClose={() => setRejecting(null)} closeLabel="Cancel">
+      <Sheet
+        visible={rejecting === target}
+        title="Reject timesheet"
+        onClose={() => {
+          setRejecting(null);
+          setReason('');
+        }}
+        closeLabel="Cancel"
+      >
         <Field
-          label={`What does ${displayName} need to fix?`}
+          label={`What does ${shownName} need to fix?`}
           value={reason}
           onChangeText={setReason}
           placeholder="What needs fixing?"

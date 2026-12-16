@@ -43,7 +43,8 @@ export function decodeNotifRoute(data: unknown): NotifRoute | null {
       return periodKey ? { screen: 'Timesheet', periodKey } : null;
     }
     case 'TimesheetReview': {
-      const uid = str('uid');
+      const rawUid = str('uid');
+      const uid = rawUid && rawUid.length <= 128 && /^[A-Za-z0-9_-]+$/.test(rawUid) ? rawUid : null;
       const displayName = str('displayName');
       const periodKey = day('periodKey');
       return uid && displayName && periodKey

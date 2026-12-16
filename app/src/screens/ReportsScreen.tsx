@@ -69,6 +69,7 @@ export function ReportsScreen() {
           eligible={eligible}
           activityName={activityName}
           error={payrollData.error}
+          onRetry={payrollData.retry}
         />
       ) : (
         <HoursTab
@@ -79,6 +80,7 @@ export function ReportsScreen() {
           activities={activities}
           activityName={activityName}
           error={recent.error}
+          onRetry={recent.retry}
         />
       )}
     </Screen>

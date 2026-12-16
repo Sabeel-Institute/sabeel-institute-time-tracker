@@ -173,7 +173,7 @@ export default function App() {
   // push dead until Settings. The ask lives on the Home card and the
   // notification settings screen, from a press: enablePush in notify(.web).ts.
   const activeUid =
-    session.phase === 'signedIn' && session.claims.status === 'active'
+    session.phase === 'signedIn' && session.profile.status === 'active' && session.claims.status === 'active'
       ? session.user.uid
       : null;
   //
@@ -200,17 +200,20 @@ export default function App() {
   useNotifTaps();
   const isApprover =
     session.phase === 'signedIn' &&
+    session.profile.status === 'active' &&
     (session.claims.role === 'manager' || session.claims.admin === true);
   const routingApprover = activeUid ? isApprover : null;
+  const routingSignedOut = session.phase === 'signedOut';
   useEffect(() => {
-    setNotifRoutingSession(routingApprover);
-  }, [routingApprover]);
+    setNotifRoutingSession(routingApprover, routingSignedOut);
+  }, [routingApprover, routingSignedOut]);
 
   // Inside the navigator the browser tab is named by the screen; anywhere else
   // (signed out, a gate, the rules) it is the app, not the last screen shown.
   const navigating =
     !outdated &&
     session.phase === 'signedIn' &&
+    session.profile.status === 'active' &&
     session.claims.status === 'active' &&
     hasAcceptedRules(session.profile);
   useEffect(() => {
@@ -237,8 +240,9 @@ export default function App() {
   } else if (session.phase === 'notProvisioned') {
     // The trigger rejected and deleted the account — a non-org address.
     content = <NotProvisionedScreen email={session.email} />;
-  } else if (session.claims.status !== 'active') {
-    // Signed in with a profile, but not (yet) an active member.
+  } else if (session.profile.status !== 'active' || session.claims.status !== 'active') {
+    // Signed in with a profile, but not (yet) an active member. The profile
+    // status gates too, so a stale active token cannot let a disabled account in.
     const email = session.user.email ?? '';
     content =
       session.profile.status === 'disabled' ? (

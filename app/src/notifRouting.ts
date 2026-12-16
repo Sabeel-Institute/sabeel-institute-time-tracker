@@ -11,20 +11,27 @@ import { navigationRef, tabState } from './nav';
 import { notifRouteNeedsApprover, type NotifRoute } from '@sabeel/shared';
 
 let pending: NotifRoute | null = null;
-/** null = no navigable session yet (signed out, gated, or still loading). */
+/** null = no navigable session yet (gated or still loading). */
 let approver: boolean | null = null;
+/** A route tapped while explicitly signed out must not follow the next account in. */
+let signedOut = false;
 
 /** A notification was tapped. Navigates now if possible, otherwise waits. */
 export function openNotifRoute(route: NotifRoute): void {
+  if (signedOut) return;
   pending = route;
   flush();
 }
 
 /**
  * Called by the signed-in tree as it mounts and whenever the role changes.
- * Passing null parks any pending route until there is somewhere to send it.
+ * Passing null parks any pending route until there is somewhere to send it;
+ * `isSignedOut` drops it and ignores taps until a session returns, so a stale
+ * notification cannot route the next person on a shared device.
  */
-export function setNotifRoutingSession(isApprover: boolean | null): void {
+export function setNotifRoutingSession(isApprover: boolean | null, isSignedOut = false): void {
+  signedOut = isSignedOut;
+  if (isSignedOut) pending = null;
   approver = isApprover;
   flush();
 }

@@ -24,6 +24,7 @@ import {
   type TimesheetDoc,
 } from '@sabeel/shared';
 import { db, functions } from './firebase';
+import { callableErrorMessage } from './serverErrors';
 import { useLiveDoc, useLiveQuery } from './liveQuery';
 import type { TimeEntry } from './entries';
 
@@ -46,11 +47,8 @@ export const WEEK_NOT_REACHED = "That didn't reach the server. Check your connec
  */
 export function weekActionMessage(e: unknown): string {
   const code = (e as { code?: unknown } | null)?.code;
-  if (code === 'functions/unavailable' || code === 'functions/deadline-exceeded' || code === 'functions/internal'
-      || code === 'unavailable') {
-    return WEEK_NOT_REACHED;
-  }
-  return e instanceof Error ? e.message : String(e);
+  if (code === 'unavailable') return WEEK_NOT_REACHED;
+  return callableErrorMessage(e, WEEK_NOT_REACHED);
 }
 
 async function weekWrite(write: Promise<void>): Promise<void> {
