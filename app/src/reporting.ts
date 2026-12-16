@@ -22,7 +22,7 @@ export async function fetchCsv(filter: ReportFilter): Promise<string> {
   try {
     return (await exportCsvFn(filter)).data.csv;
   } catch (e) {
-    throw new Error(callableErrorMessage(e));
+    throw new Error(callableErrorMessage(e), { cause: e });
   }
 }
 
