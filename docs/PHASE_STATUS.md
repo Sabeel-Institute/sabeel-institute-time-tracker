@@ -23,6 +23,48 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-16 — Bug fixes: sessions, reports, rules and resilience — v0.36.1
+
+- Sessions no longer consume a claims stamp before the token refresh succeeds,
+  retry failed refreshes, coalesce overlapping profile snapshots, and never
+  hang sign-out on an offline push cleanup. Disabled profiles are gated from
+  their live profile status as well as their token.
+- Push registration is persisted per device, cleans up rotated/revoked tokens,
+  ignores token rotation after an account switch, and keeps retrying failed
+  sign-out cleanup. Report a problem retries are idempotent and keep their
+  request id with the draft across Back; late web redirect sign-in errors are
+  shown on the sign-in screen.
+- Editing entries across DST is deterministic (fall-back offset preserved even
+  with seconds/milliseconds, spring-forward gaps shift forward, midnight is
+  00:xx), impossible dates are rejected, clock-out clamps clock skew and
+  24-hour limits, and CSV cells quote bare carriage returns.
+- Reports and readiness treat real work-local hours as data even when a week
+  is viewer-future, report unapproved inactive hours honestly, ignore stale
+  out-of-order responses, use viewer-scoped caches, map network failures to
+  readable messages and offer Retry with cached data. Person detail exports
+  exactly the weeks shown.
+- Rules reject multi-entry clock-out batches, another user's running id and
+  entries spanning more than 24 hours. Cloud Functions re-read the caller's
+  admin profile, heal rejected-sheet totals, preserve APNs stale tokens across
+  failures, batch FCM beyond 500 tokens, isolate reminder/auto-close failures,
+  cap copy-previous-week writes, validate report ranges, and copy wall-clock
+  times across DST. The weekly reminder ignores invalid stored timezones and
+  the post-deploy probe covers the activities index shape.
+- Manual Entry loads the target person's timezone/date correctly (with a
+  timeout), archived activities stay selectable when editing existing entries,
+  notification preferences save offline and refresh on app resume, reject
+  reasons clear between sheets, Report Problem keeps text typed while sending,
+  and Activities guards duplicate Enter presses. Date/time fields have
+  accessible names.
+- Dependencies: ESLint 10 and @eslint/js 10, routine Expo/Sentry/Firebase
+  updates, and the semver security update.
+
+Deploy in order:
+1. Firestore rules and Cloud Functions first (no new callable or index; the
+   tightened entry rules accept every write 0.36.0 makes).
+2. Web, Play internal testing and TestFlight from this commit. Builds before
+   0.36.1 keep working; the version floor stays at 0.36.0 (36000).
+
 ### 2026-12-07 — reportTotals retired, the version floor at 0.35.0
 
 - `reportTotals`, the callable Reports asked before v0.35.0, is removed with
