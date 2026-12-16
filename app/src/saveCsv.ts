@@ -19,7 +19,7 @@ export async function saveCsv(filename: string, csv: string): Promise<string> {
     await shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text', dialogTitle: filename });
   } catch (e) {
     if ((e as { code?: unknown }).code === SHARING_BUSY) {
-      throw new Error('Another file is still being shared. Finish with it, then try again.');
+      throw new Error('Another file is still being shared. Finish with it, then try again.', { cause: e });
     }
     throw e;
   }
