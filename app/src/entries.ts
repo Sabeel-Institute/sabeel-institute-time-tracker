@@ -107,7 +107,7 @@ export async function clockOut(session: TimeEntry): Promise<void> {
   try {
     await batch.commit();
   } catch (e) {
-    if (e instanceof FirebaseError && e.code === 'permission-denied') throw new Error(SESSION_ALREADY_ENDED);
+    if (e instanceof FirebaseError && e.code === 'permission-denied') throw new Error(SESSION_ALREADY_ENDED, { cause: e });
     throw e;
   }
 }
