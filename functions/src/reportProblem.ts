@@ -36,6 +36,8 @@ export type MailOutcome = { status: 'sent'; messageId: string } | { status: 'ski
 export type ReportMailer = (email: ReportEmail) => Promise<MailOutcome>;
 
 const HOUR_MS = 60 * 60 * 1000;
+/** A pending report older than this is presumed crashed before delivery and may be re-claimed. */
+export const PENDING_STALE_MS = 2 * 60 * 1000;
 
 export const TOO_MANY_REPORTS =
   `You have sent ${REPORTS_PER_HOUR} reports in the last hour, which is as many as the app ` +
@@ -67,7 +69,7 @@ export async function submitProblemReport(req: CallableRequest, mailer: ReportMa
     createdAt: now,
     ...(parsed.input.platform ? { platform: parsed.input.platform } : {}),
     ...(parsed.input.appVersion ? { appVersion: parsed.input.appVersion } : {}),
-    mail: { status: 'pending' },
+    mail: { status: 'pending', startedAt: now },
   };
 
   // Counted from what is stored, and in the same transaction as the write: a
@@ -78,11 +80,25 @@ export async function submitProblemReport(req: CallableRequest, mailer: ReportMa
     ? db.collection(COLLECTIONS.reports).doc(`${uid}_${parsed.input.requestId}`)
     : db.collection(COLLECTIONS.reports).doc();
   let existing: ReportDoc | undefined;
+  let claimed: ReportDoc | undefined;
   await db.runTransaction(async (tx) => {
+    existing = undefined;
+    claimed = undefined;
     if (parsed.input.requestId) {
       const snap = await tx.get(ref);
       if (snap.exists) {
-        existing = snap.data() as ReportDoc;
+        const doc = snap.data() as ReportDoc;
+        if (doc.mail.status === 'pending') {
+          const startedAt = doc.mail.startedAt ?? doc.createdAt;
+          if (now - startedAt < PENDING_STALE_MS) {
+            existing = doc;
+            return;
+          }
+          tx.update(ref, { mail: { status: 'pending', startedAt: now } });
+          claimed = doc;
+          return;
+        }
+        existing = doc;
         return;
       }
     }
@@ -93,12 +109,13 @@ export async function submitProblemReport(req: CallableRequest, mailer: ReportMa
     tx.create(ref, report);
   });
   if (existing) {
-    return { id: ref.id, mail: existing.mail.status === 'pending' ? 'failed' : existing.mail.status };
+    return { id: ref.id, mail: existing.mail.status === 'pending' ? 'pending' : existing.mail.status };
   }
 
+  const delivered = claimed ?? report;
   let mail: Exclude<ReportMail, { status: 'pending' }>;
   try {
-    mail = await mailer(composeReportEmail(ref.id, report));
+    mail = await mailer(composeReportEmail(ref.id, delivered));
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     console.error(`reportProblem: the email for ${COLLECTIONS.reports}/${ref.id} did not go out: ${error}`);

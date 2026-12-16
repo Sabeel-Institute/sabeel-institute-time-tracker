@@ -187,6 +187,7 @@ export function HoursTab({
   return (
     <>
       <ErrorText error={error} />
+      {error ? <Button label="Try again" onPress={onRetry} /> : null}
       <Card testID="hours-range">
         <View style={styles.rangeTop}>
           <View style={styles.rangeText}>

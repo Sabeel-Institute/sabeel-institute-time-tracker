@@ -101,7 +101,7 @@ export function closedEntryTotals(entries: Pick<TimeEntryDoc, 'end' | 'durationM
 }
 
 export const onTimesheetWritten = onDocumentWritten(
-  { document: 'timesheets/{sheetId}', secrets: [sentryDsn] },
+  { document: 'timesheets/{sheetId}', secrets: [sentryDsn], retry: true },
   async (event) => {
     try {
       const before = event.data?.before?.exists
@@ -126,18 +126,18 @@ export const onTimesheetWritten = onDocumentWritten(
           const ref = db.collection(COLLECTIONS.timesheets).doc(event.params.sheetId);
           const snap = await tx.get(ref);
           const current = snap.data() as TimesheetDoc | undefined;
-          if (!current || current.status !== 'rejected') return null;
           const rows = await tx.get(db.collection(COLLECTIONS.timeEntries)
-            .where('uid', '==', current.uid)
-            .where('dayKey', '>=', current.periodKey)
-            .where('dayKey', '<=', current.toKey));
+            .where('uid', '==', state.uid)
+            .where('dayKey', '>=', state.periodKey)
+            .where('dayKey', '<=', state.toKey));
           const computed = closedEntryTotals(rows.docs.map((d) => d.data() as TimeEntryDoc));
-          if (current.totalMinutes !== computed.totalMinutes || current.entryCount !== computed.entryCount) {
+          if (current?.status === 'rejected'
+              && (current.totalMinutes !== computed.totalMinutes || current.entryCount !== computed.entryCount)) {
             tx.update(ref, computed);
           }
           return computed;
         });
-        if (fresh) totals = fresh;
+        totals = fresh;
       }
 
       const review = verdict.kind === 'approved' ? recordedReviewFor(state.approvalReview, state.decidedAt)

@@ -44,7 +44,7 @@ vi.mock('firebase/firestore', () => ({
   setDoc: vi.fn(() => Promise.resolve()),
   deleteDoc: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('./firebase', () => ({ db: {} }));
+vi.mock('./firebase', () => ({ db: {}, auth: { currentUser: { uid: 'user-1' } } }));
 vi.mock('./env', () => ({ USE_EMULATORS: false }));
 vi.mock('./sentry', () => ({ captureError: vi.fn() }));
 vi.mock('./notifRouting', () => ({ openNotifRoute: vi.fn() }));
@@ -233,6 +233,15 @@ describe('unregisterPush', () => {
     await unregisterPush('user-2');
     expect(deleteDoc).toHaveBeenCalledTimes(1);
     expect(storage.map.has('sabeel.pushRegistration')).toBe(false);
+  });
+
+  it('keeps the stored registration when a delete fails so it can be retried', async () => {
+    storage.map.set('sabeel.pushRegistration', JSON.stringify({ uid: 'user-2', token: 'old-token' }));
+    device({ granted: false });
+    asMock(Notifications.getDevicePushTokenAsync).mockRejectedValue(new Error('no permission'));
+    vi.mocked(deleteDoc).mockRejectedValueOnce(new Error('offline'));
+    await unregisterPush('user-2');
+    expect(storage.map.get('sabeel.pushRegistration')).toBe(JSON.stringify({ uid: 'user-2', token: 'old-token' }));
   });
 
   it('removes the iPhone simulator row under the emulators too', async () => {

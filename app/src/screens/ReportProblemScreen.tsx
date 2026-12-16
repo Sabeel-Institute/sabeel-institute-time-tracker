@@ -9,6 +9,7 @@ import {
   readReportDraft,
   sendProblemReport,
   SENT_MESSAGE,
+  STILL_SENDING,
 } from '../problemReport';
 import { Button, ErrorText, Field, Notice, Screen } from '../components/ui';
 import { getTheme } from '../theme';
@@ -54,6 +55,10 @@ export function ReportProblemScreen({ uid }: { uid: string }) {
     attempt.current = { text: sent, id: requestId };
     try {
       const mail = await sendProblemReport(sent, requestId);
+      if (mail === 'pending') {
+        setNotice(STILL_SENDING);
+        return;
+      }
       attempt.current = null;
       if (currentText.current === sent) {
         currentText.current = '';

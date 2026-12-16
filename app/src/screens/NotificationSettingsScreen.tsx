@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { doc, runTransaction } from 'firebase/firestore';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, StyleSheet, Text } from 'react-native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { doc, setDoc } from 'firebase/firestore';
 import { COLLECTIONS, type NotifPrefs, type TokenClaims, type UserDoc } from '@sabeel/shared';
 import { db } from '../firebase';
 import { Button, Card, ErrorText, RowList, Screen, SectionTitle, SwitchRow } from '../components/ui';
@@ -39,7 +39,8 @@ export function NotificationSettingsScreen({
   profile: UserDoc;
   claims: TokenClaims;
 }) {
-  const prefs = profile.notifPrefs ?? {};
+  const [localPrefs, setLocalPrefs] = useState<NotifPrefs>({});
+  const prefs: NotifPrefs = { ...(profile.notifPrefs ?? {}), ...localPrefs };
   const isApprover = claims.role === 'manager' || claims.admin === true;
   // What this device can be offered. Resolved on mount and on focus (coming
   // back from OS settings must re-read the permission) — never in the press
@@ -75,6 +76,17 @@ export function NotificationSettingsScreen({
     }, [uid]),
   );
 
+  // Returning from the OS settings screen does not blur/focus the nav screen;
+  // recheck when the app itself becomes active again.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void checkPush();
+    });
+    return () => sub.remove();
+  }, [focused, checkPush]);
+
   // enablePush must be the FIRST thing this handler does — a browser only
   // honours a permission request raised directly from a press, and an await
   // before it loses that. Button calls onPress synchronously and awaits the
@@ -97,14 +109,17 @@ export function NotificationSettingsScreen({
 
   const setPref = async (key: PrefKey, on: boolean) => {
     setPrefError(null);
+    setLocalPrefs((prev) => ({ ...prev, [key]: on }));
     try {
-      const ref = doc(db, COLLECTIONS.users, uid);
-      await runTransaction(db, async (tx) => {
-        const snap = await tx.get(ref);
-        const current = (snap.data()?.notifPrefs ?? {}) as NotifPrefs;
-        tx.update(ref, { notifPrefs: { ...current, [key]: on } });
-      });
+      // A nested merge update modifies only this key (no stale-map clobber)
+      // and, unlike a transaction, queues offline.
+      await setDoc(doc(db, COLLECTIONS.users, uid), { notifPrefs: { [key]: on } }, { merge: true });
     } catch (e) {
+      setLocalPrefs((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
       setPrefError((e as Error).message);
     }
   };

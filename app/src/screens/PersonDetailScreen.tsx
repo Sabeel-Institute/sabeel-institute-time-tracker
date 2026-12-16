@@ -113,12 +113,18 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
   const first = month && model.months.some((m) => m.month === month) ? month : model.months[0]?.month;
   const isOpen = (m: string) => onlyOpen || (expanded[m] ?? m === first);
 
+  // Use exactly the weeks the screen shows, including one that is still
+  // viewer-future but already has data in the person's work-local calendar.
+  const exportWeeks = model.months
+    .flatMap((m) => m.weeks.map((w) => w.week))
+    .sort((a, b) => a.fromKey.localeCompare(b.fromKey));
   const download = async () => {
+    if (exportWeeks.length === 0) return;
     setDownloadError(null);
     setStatus(null);
     try {
-      const csv = summaryCsv('week', { index: model.index, people: [person], weeks: model.weeks, activityId: null, pending: true, activityName });
-      const file = exportFileName(model.weeks[0].fromKey, model.weeks[model.weeks.length - 1].toKey, 'week', true, person.name);
+      const csv = summaryCsv('week', { index: model.index, people: [person], weeks: exportWeeks, activityId: null, pending: true, activityName });
+      const file = exportFileName(exportWeeks[0].fromKey, exportWeeks[exportWeeks.length - 1].toKey, 'week', true, person.name);
       setStatus(await saveCsv(file, csv));
     } catch (e) {
       setDownloadError((e as Error).message);
@@ -132,6 +138,7 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
   return (
     <Screen title={shownName} subtitle={[role, approver].filter(Boolean).join(' · ')} width="read">
       <ErrorText error={error} />
+      {error ? <Button label="Try again" onPress={retry} /> : null}
       <View style={styles.tiles}>
         <Tile hero>
           <Kpi minutes={yearApproved} label={`approved in ${year}`} big />

@@ -55,7 +55,7 @@ export interface ReportProblemInput {
  * `skipped` is the emulator, which sends nothing.
  */
 export type ReportMail =
-  | { status: 'pending' }
+  | { status: 'pending'; startedAt?: number }
   | { status: 'sent'; messageId: string }
   | { status: 'failed'; error: string }
   | { status: 'skipped' };
@@ -78,7 +78,7 @@ export interface ReportDoc {
 /** What the callable answers: the report was kept, and whether the email left. */
 export interface ReportProblemResult {
   id: string;
-  mail: 'sent' | 'failed' | 'skipped';
+  mail: 'sent' | 'failed' | 'skipped' | 'pending';
 }
 
 /** An app version as app.json states it: three integers. */

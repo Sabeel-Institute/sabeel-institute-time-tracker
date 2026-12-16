@@ -158,6 +158,19 @@ describe('one service failing', () => {
     const m = await live({ fcm: () => new Error('FCM is down'), apple: () => new Error('Apple is down') });
     await expect(m.send([android('a'), ios('i1', 'production')], NOTIF)).rejects.toThrow('FCM is down');
   });
+
+  it('treats an APNs result where every device failed as a failure, not success', async () => {
+    const m = await live({
+      apple: (tokens) => ({ delivered: [], dead: [], failed: tokens.map((token) => ({ token, reason: 'BadTopic' })) }),
+    });
+    await expect(m.send([ios('i1', 'production')], NOTIF)).rejects.toThrow(/APNs rejected every device/);
+    // With FCM succeeding alongside, the APNs failure is reported and the delivered part stands.
+    const mixed = await live({
+      apple: (tokens) => ({ delivered: [], dead: [], failed: tokens.map((token) => ({ token, reason: 'BadTopic' })) }),
+    });
+    await expect(mixed.send([android('a'), ios('i1', 'production')], NOTIF)).resolves.toEqual({ stale: [], sent: 1 });
+    expect(mixed.reportError).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('what is pruned', () => {
