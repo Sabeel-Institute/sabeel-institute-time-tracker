@@ -82,6 +82,8 @@ export async function submitProblemReport(req: CallableRequest, mailer: ReportMa
   let existing: ReportDoc | undefined;
   let claimed: ReportDoc | undefined;
   await db.runTransaction(async (tx) => {
+    existing = undefined;
+    claimed = undefined;
     if (parsed.input.requestId) {
       const snap = await tx.get(ref);
       if (snap.exists) {

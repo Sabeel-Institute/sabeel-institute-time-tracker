@@ -119,6 +119,7 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
     .flatMap((m) => m.weeks.map((w) => w.week))
     .sort((a, b) => a.fromKey.localeCompare(b.fromKey));
   const download = async () => {
+    if (exportWeeks.length === 0) return;
     setDownloadError(null);
     setStatus(null);
     try {
