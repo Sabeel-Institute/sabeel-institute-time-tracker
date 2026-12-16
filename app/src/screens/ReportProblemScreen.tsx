@@ -5,6 +5,7 @@ import {
   explainReportError,
   KEPT_NOT_EMAILED,
   keepReportDraft,
+  newReportRequestId,
   readReportDraft,
   sendProblemReport,
   SENT_MESSAGE,
@@ -34,6 +35,7 @@ export function ReportProblemScreen({ uid }: { uid: string }) {
   // otherwise send the report twice.
   const sending = useRef(false);
   const currentText = useRef(text);
+  const attempt = useRef<{ text: string; id: string } | null>(null);
 
   const edit = (value: string) => {
     currentText.current = value;
@@ -48,8 +50,11 @@ export function ReportProblemScreen({ uid }: { uid: string }) {
     const sent = currentText.current;
     setError(null);
     setNotice(null);
+    const requestId = attempt.current?.text === sent ? attempt.current.id : newReportRequestId();
+    attempt.current = { text: sent, id: requestId };
     try {
-      const mail = await sendProblemReport(sent);
+      const mail = await sendProblemReport(sent, requestId);
+      attempt.current = null;
       if (currentText.current === sent) {
         currentText.current = '';
         setText('');

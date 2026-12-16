@@ -12,13 +12,19 @@ import { functions } from './firebase';
  */
 const reportProblemFn = httpsCallable<ReportProblemInput, ReportProblemResult>(functions, 'reportProblem');
 
-export async function sendProblemReport(text: string): Promise<ReportProblemResult['mail']> {
+export async function sendProblemReport(text: string, requestId?: string): Promise<ReportProblemResult['mail']> {
   const res = await reportProblemFn({
     text,
     platform: Platform.OS as ReportPlatform,
     appVersion: BUILD_INFO.version,
+    ...(requestId ? { requestId } : {}),
   });
   return res.data.mail;
+}
+
+/** One safe retry key, reused while the same report text is retried. */
+export function newReportRequestId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**

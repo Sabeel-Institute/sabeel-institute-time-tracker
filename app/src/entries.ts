@@ -74,6 +74,7 @@ export async function clockIn(uid: string, activity: Activity): Promise<void> {
     if (e instanceof FirebaseError && e.code === 'permission-denied') {
       throw new Error(
         'A timer is already running on another device, or this week is locked. Refresh and try again.',
+        { cause: e },
       );
     }
     throw e;

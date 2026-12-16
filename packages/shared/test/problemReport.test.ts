@@ -51,6 +51,14 @@ describe('what a report may say', () => {
     expect(parseReportInput({ text: 'a', appVersion: '1.0.0\r\nBcc: x' })).toHaveProperty('refusal');
     expect(parseReportInput({ text: 'a', appVersion: 29 })).toHaveProperty('refusal');
   });
+
+  it('accepts one safe idempotency request id, or null as absent', () => {
+    expect(parseReportInput({ text: 'a', requestId: 'abc12345' })).toEqual({ input: { text: 'a', requestId: 'abc12345' } });
+    expect(parseReportInput({ text: 'a', requestId: null })).toEqual({ input: { text: 'a' } });
+    for (const requestId of ['short', 'has/slash', 'x'.repeat(65), 12345678]) {
+      expect(parseReportInput({ text: 'a', requestId })).toHaveProperty('refusal');
+    }
+  });
 });
 
 describe('the institute’s rules, accepted', () => {

@@ -1,6 +1,6 @@
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { getFirestore } from 'firebase-admin/firestore';
-import { COLLECTIONS, recordedReviewFor, type TimesheetDoc } from '@sabeel/shared';
+import { COLLECTIONS, recordedReviewFor, type TimeEntryDoc, type TimesheetDoc } from '@sabeel/shared';
 import { reportError, sentryDsn } from './sentry';
 
 /**
@@ -85,6 +85,21 @@ export function classify(
   return null;
 }
 
+/** Total minutes and entry count of the closed entries in a period. */
+export function closedEntryTotals(entries: Pick<TimeEntryDoc, 'end' | 'durationMinutes'>[]): {
+  totalMinutes: number;
+  entryCount: number;
+} {
+  let totalMinutes = 0;
+  let entryCount = 0;
+  for (const entry of entries) {
+    if (entry.end === null) continue;
+    entryCount++;
+    totalMinutes += entry.durationMinutes ?? 0;
+  }
+  return { totalMinutes, entryCount };
+}
+
 export const onTimesheetWritten = onDocumentWritten(
   { document: 'timesheets/{sheetId}', secrets: [sentryDsn] },
   async (event) => {
@@ -100,6 +115,31 @@ export const onTimesheetWritten = onDocumentWritten(
       const state = after ?? before;
       if (!state) return;
 
+      // Reject is still a direct client update (rules forbid it changing the
+      // snapshot fields), while an approver may have edited entries after
+      // submission. Heal the rejected sheet's snapshot from its entries here so
+      // the person, audit trail and reports see the real hours.
+      let totals = { totalMinutes: state.totalMinutes, entryCount: state.entryCount };
+      if (verdict.kind === 'rejected' && after) {
+        const db = getFirestore();
+        const fresh = await db.runTransaction(async (tx) => {
+          const ref = db.collection(COLLECTIONS.timesheets).doc(event.params.sheetId);
+          const snap = await tx.get(ref);
+          const current = snap.data() as TimesheetDoc | undefined;
+          if (!current || current.status !== 'rejected') return null;
+          const rows = await tx.get(db.collection(COLLECTIONS.timeEntries)
+            .where('uid', '==', current.uid)
+            .where('dayKey', '>=', current.periodKey)
+            .where('dayKey', '<=', current.toKey));
+          const computed = closedEntryTotals(rows.docs.map((d) => d.data() as TimeEntryDoc));
+          if (current.totalMinutes !== computed.totalMinutes || current.entryCount !== computed.entryCount) {
+            tx.update(ref, computed);
+          }
+          return computed;
+        });
+        if (fresh) totals = fresh;
+      }
+
       const review = verdict.kind === 'approved' ? recordedReviewFor(state.approvalReview, state.decidedAt)
         : verdict.kind === 'submitted' || verdict.kind === 'resubmitted'
           ? recordedReviewFor(state.submissionReview, state.submittedAt)
@@ -111,8 +151,8 @@ export const onTimesheetWritten = onDocumentWritten(
         kind: verdict.kind,
         actorUid: verdict.actorUid,
         at: Date.now(),
-        totalMinutes: state.totalMinutes,
-        entryCount: state.entryCount,
+        totalMinutes: totals.totalMinutes,
+        entryCount: totals.entryCount,
         approverUid: state.approverUid ?? null,
         ...(review ? { review } : {}),
         ...(verdict.kind === 'handedOver' && before ? { fromApproverUid: before.approverUid } : {}),

@@ -61,7 +61,7 @@ export function EntryForm({
             shrinks below it: with a zero basis it collapsed at 320px to "08". */}
         <View style={styles.dateRow}>
           <View style={styles.dateField}>
-            <DateTimeField kind="date" value={dateKey} onChange={onDate} />
+            <DateTimeField kind="date" value={dateKey} onChange={onDate} accessibilityLabel="Date" />
           </View>
           {dateShortcuts ?? null}
         </View>
@@ -70,11 +70,11 @@ export function EntryForm({
       <View style={styles.timesRow}>
         <View style={styles.grow}>
           <Text style={styles.label}>From</Text>
-          <DateTimeField kind="time" value={from} onChange={onFrom} />
+          <DateTimeField kind="time" value={from} onChange={onFrom} accessibilityLabel="From time" />
         </View>
         <View style={styles.grow}>
           <Text style={styles.label}>To</Text>
-          <DateTimeField kind="time" value={to} onChange={onTo} />
+          <DateTimeField kind="time" value={to} onChange={onTo} accessibilityLabel="To time" />
         </View>
       </View>
       {/* The duration as you type: it catches an AM/PM slip before saving. */}

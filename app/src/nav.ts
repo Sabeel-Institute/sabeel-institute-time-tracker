@@ -23,8 +23,8 @@ export type RootStackParamList = {
   /** `month` ('YYYY-MM'): the month to open at; the newest when absent. */
   PersonDetail: { uid: string; displayName: string; month?: string };
   Approvals: undefined;
-  /** Approver review of one person's period. */
-  TimesheetReview: { uid: string; displayName: string; periodKey: string };
+  /** Approver review of one person's period. `at` re-anchors an already-open screen. */
+  TimesheetReview: { uid: string; displayName: string; periodKey: string; at?: number };
 };
 
 /** The screens the tabs open. */
