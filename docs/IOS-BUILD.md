@@ -105,7 +105,7 @@ Mac. `docs/DEV-TOOLING.md`, "The iPhone app on Linux", and ci-tools' README,
 scripts/dev.sh ios                        # doctor, emulators + seed + Metro
 npx sabeel-ci iphone-linux start          # the phone
 npx sabeel-ci iphone-linux app            # HEAD's debug app from Native, or:
-npx sabeel-ci iphone-linux build          # build it here (native-build ios)
+npx sabeel-ci iphone-linux build          # build it here (native-build ios <dir>)
 x86sim --phone sabeel launch com.sabeelinstitute.timetracker
 npx sabeel-ci iphone-linux tap "Dev: sign in"
 ```

@@ -31,8 +31,10 @@ import {
   shutdown as cleanup,
   startEmulators,
 } from './lib/e2e-stack.mjs';
+import { captureFailure, installFailureHook, watchPage } from './lib/failure.mjs';
 
 const shots = process.env.E2E_SHOTS_DIR ?? join(root, 'shots');
+installFailureHook('web-e2e', { shotsDir: shots, onExit: () => cleanup(1) });
 
 // Which URLs are calls to OUR functions emulator. Derived, not a literal: this
 // checkout's ports moved out of the shared block, and a stale `:5001/` here
@@ -457,7 +459,6 @@ async function main() {
   // difference between reading the answer and hand-writing a repro script to
   // find it.
   const emulatorFailures = [];
-  const pages = new Map();
   async function newPage(label, { init } = {}) {
     const ctx = await browser.newContext({
       viewport: { width: 420, height: 860 },
@@ -466,7 +467,7 @@ async function main() {
     // A script run in every page of this context before the app's own.
     if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage();
-    pages.set(label, page);
+    watchPage(page, label);
     page.on('console', (m) => {
       if (m.type() === 'error') consoleErrors.push({ label, text: m.text(), url: m.location().url, offline: offlineLabels.has(label) });
       if (m.type() === 'warning' && /listener|session poll/.test(m.text()))
@@ -494,8 +495,8 @@ async function main() {
     await page.goto(baseUrl + '/');
     return page;
   }
-  // On any failure, dump what every page was showing AND why the server said no.
-  process.on('unhandledRejection', () => {});
+  // On any failure, explain why the server said no (page evidence is kept by
+  // scripts/lib/failure.mjs before the browser closes).
   globalThis.dumpDiagnostics = () => {
     if (emulatorFailures.length) {
       console.error('\n--- failed calls to the emulators ---');
@@ -506,13 +507,6 @@ async function main() {
       console.error(consoleErrors.slice(-15).map(describe).join('\n'));
     }
     console.error(`\n--- emulator log: ${join(shots, 'emulator.log')} (this run) ---`);
-  };
-  globalThis.dumpPages = async () => {
-    for (const [label, p] of pages) {
-      await p
-        .screenshot({ path: join(shots, `fail-${label}.png`), animations: 'disabled' })
-        .catch(() => {}).catch(() => {});
-    }
   };
   console.log('▸ admin signs in → must land on the pending gate…');
   const admin = await newPage('admin');
@@ -595,7 +589,7 @@ async function main() {
   console.log('▸ Phase 2: manager creates, archives, restores activities…');
   // Fresh page, same context: auth persists (IndexedDB), lands on Today.
   const admin2 = await admin.context().newPage();
-  pages.set('admin2', admin2);
+  watchPage(admin2, 'admin2');
   await admin2.goto(baseUrl + '/');
   await admin2.getByText('Salaam,', { exact: false }).waitFor();
   await more(admin2, 'Activities');
@@ -1905,8 +1899,7 @@ async function main() {
 }
 
 main().catch(async (e) => {
-  console.error(e);
+  await captureFailure(e);
   globalThis.dumpDiagnostics?.();
-  await globalThis.dumpPages?.();
   cleanup(1);
 });

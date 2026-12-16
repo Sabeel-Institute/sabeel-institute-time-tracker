@@ -73,12 +73,14 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import {
   addDays,
+  addMonths,
   COLLECTIONS,
   runningEntryId,
   dayKeyFor,
   deviceTimeZone,
   epochFor,
   minutesBetween,
+  monthOf,
   monthRange,
   periodLabel,
   periodRangeFor,
@@ -98,6 +100,7 @@ import {
   shutdown,
   startEmulators,
 } from './lib/e2e-stack.mjs';
+import { captureFailure, installFailureHook, watchPage } from './lib/failure.mjs';
 
 const SHOTS = process.env.E2E_SHOTS_DIR ?? resolve(ROOT, 'shots', 'screens');
 
@@ -131,12 +134,10 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
  * …and on a throw outside the tour. Provisioning and seeding run at the top
  * level, outside the tour's try/catch, so a timeout there used to end the
  * process with the whole emulator group still running (seen 2026-10-16), and
- * the next run of anything on this machine met it.
+ * the next run of anything on this machine met it. The shared failure hook
+ * saves the open page's evidence before shutdown(1) reaps the emulators.
  */
-process.on('uncaughtException', (e) => {
-  console.error(e);
-  shutdown(1);
-});
+installFailureHook('screens-e2e', { shotsDir: SHOTS, onExit: () => shutdown(1) });
 
 const results = [];
 /** Sign-ins that reached "Still setting up your account" and took Try again (`settle`). */
@@ -245,6 +246,7 @@ const db = getFirestore();
 async function provision({ email }) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
+  watchPage(page, `provision-${email}`);
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message));
   try {
@@ -254,7 +256,7 @@ async function provision({ email }) {
     if (await settle(page, page.getByText('waiting for an administrator', { exact: false }))) raced += 1;
   } catch (error) {
     console.error('Provisioning page errors:', pageErrors);
-    await page.screenshot({ path: join(SHOTS, 'provision-failure.png'), fullPage: true }).catch(() => {});
+    await captureFailure(error);
     throw error;
   } finally {
     await ctx.close();
@@ -312,6 +314,12 @@ await setAccess(unacceptedUid, { status: 'active', role: 'member', admin: false 
 const TZ = deviceTimeZone();
 const todayKey = dayKeyFor(Date.now(), TZ);
 const CURRENT = periodRangeFor(todayKey);
+/**
+ * The oldest month Hours reaches and an interior week in it: a hugely tall
+ * week far to the left of the recent end, so the wide strip proves its
+ * mini-bar scale follows the visible window rather than this off-screen week.
+ */
+const TALL_WEEK = periodsOfMonth(`${addMonths(monthOf(todayKey), -11)}-01`)[1];
 
 /**
  * The interesting weeks live in the PREVIOUS month, always.
@@ -369,6 +377,10 @@ for (const [id, name, status] of ACTIVITIES) {
     createdBy: adminUid,
   });
 }
+
+/** The person whose submitted week nobody can approve: they chose no one after their approver lost the role. */
+const STUCK = { uid: 'stuck-colleague', name: 'Maryam Abdullahi-Osei' };
+const FORMER = { uid: 'former-approver', name: 'Former Approver' };
 
 const entryDocs = [];
 /** One closed entry, with its duration computed the way the app computes it. */
@@ -443,6 +455,12 @@ entry('sw_e_adm_1', adminUid, MENTORING, DECIDED.fromKey, '10:00', '13:00', {
 });
 entry('sw_e_adm_2', adminUid, TUTORING, dayIn(DECIDED, 2), '15:00', '18:00');
 
+// A tall week far left of the recent end: a 24h slice every day makes the
+// oldest month's mini bars dwarf every week on screen at the recent end.
+for (let d = TALL_WEEK.fromKey; d <= TALL_WEEK.toKey; d = addDays(d, 1)) {
+  entry(`sw_e_tall_${d}`, STUCK.uid, TUTORING, d, '00:00', '23:59');
+}
+
 for (const [id, doc] of entryDocs) {
   await db.doc(`${COLLECTIONS.timeEntries}/${id}`).set(doc);
 }
@@ -501,10 +519,8 @@ await timesheet(adminUid, DECIDED, {
     'Thursday and Friday are both logged against Tutoring, but the Friday session was the food drive — please move it before this goes into the quarterly report.',
 });
 
-// A week nobody can approve: its person chose no one after their approver
+// STUCK's week nobody can approve: its person chose no one after their approver
 // lost the role, so it is still with them. Profiles only; neither signs in.
-const STUCK = { uid: 'stuck-colleague', name: 'Maryam Abdullahi-Osei' };
-const FORMER = { uid: 'former-approver', name: 'Former Approver' };
 for (const [person, approverUid] of [[STUCK, null], [FORMER, null]]) {
   await db.doc(`${COLLECTIONS.users}/${person.uid}`).set({
     displayName: person.name, email: `${person.uid}@oursabeel.com`, photoURL: null,
@@ -928,13 +944,6 @@ const previousMonth = async (page) => {
 };
 
 /**
- * The page a failure should be photographed from. A tour that dies on
- * `waiting for getByText('Salaam,')` tells you nothing about what the screen was
- * actually showing; `web-e2e.mjs` learned this and dumps its pages on failure.
- */
-let lastOpened = null;
-
-/**
  * THE SWEEP'S OWN PREMISE, checked before a single screen is measured.
  *
  * Every geometric assertion in this file is relative to the layout viewport, so
@@ -965,7 +974,7 @@ async function checkViewport(page, tag, width) {
 async function open(who, width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 } });
   const page = await ctx.newPage();
-  lastOpened = page;
+  watchPage(page, `${width}px-${who.email}`);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 90)));
   await page.goto(baseUrl + '/');
@@ -1227,13 +1236,91 @@ async function tourAdmin(tag, width) {
       await change.first().click();
       await vis(sheet(page).getByText('Choose weeks', { exact: true })).waitFor({ timeout: 15000 });
     } else {
-      await vis(page.getByRole('button', { name: /^All of \w+$/ })).last().click();
+      await page.getByRole('button', { name: /^All of \w+$/ }).filter({ visible: true }).last().click();
       await vis(page.getByText('Choose the first week, then the last. Or choose a month for all of it.', { exact: true })).waitFor();
     }
   });
   if (await sheet(page).count()) {
     await vis(sheet(page).getByRole('button', { name: 'Close', exact: true })).click();
     await page.waitForTimeout(400);
+  }
+  /**
+   * On the wide strip, the tall week in the oldest month is off screen at the
+   * recent end. The visible mini-bars must scale to the window, not flatten
+   * under that off-screen week; and every bar stays inside its own track.
+   */
+  if (width >= WIDE_BREAKPOINT) {
+    const stripReady = await page
+      .waitForFunction(
+        () => {
+          const root = document.querySelector('[data-testid="week-strip"]');
+          if (!root) return false;
+          const scroller = [root, ...root.querySelectorAll('*')].find((el) => {
+            const style = getComputedStyle(el);
+            return el.scrollWidth > el.clientWidth + 1
+              && /(auto|scroll)/.test(`${style.overflowX} ${style.overflow}`);
+          });
+          return Boolean(
+            scroller
+              && Math.abs(scroller.scrollLeft - (scroller.scrollWidth - scroller.clientWidth)) <= 1
+              && document.querySelectorAll('[data-testid^="week-fill-"]').length > 0,
+          );
+        },
+        { timeout: 10000 },
+      )
+      .then(() => true, () => false);
+    const strip = await page.evaluate(() => {
+      const root = document.querySelector('[data-testid="week-strip"]');
+      if (!root) return null;
+      const scroller = [root, ...root.querySelectorAll('*')].find((el) => {
+        const style = getComputedStyle(el);
+        return el.scrollWidth > el.clientWidth + 1
+          && /(auto|scroll)/.test(`${style.overflowX} ${style.overflow}`);
+      });
+      if (!scroller) return null;
+      const bounds = scroller.getBoundingClientRect();
+      const bars = [...document.querySelectorAll('[data-testid^="week-fill-"]')].map((el) => {
+        const track = el.parentElement;
+        const rect = track.getBoundingClientRect();
+        const fill = el.getBoundingClientRect();
+        return {
+          fromKey: el.getAttribute('data-testid')?.replace('week-fill-', ''),
+          visible: rect.right >= bounds.left - 1 && rect.left <= bounds.right + 1,
+          ratio: rect.height > 0 ? fill.height / rect.height : 0,
+        };
+      });
+      return {
+        scrollLeft: scroller.scrollLeft,
+        scrollMax: Math.max(0, scroller.scrollWidth - scroller.clientWidth),
+        bars,
+      };
+    });
+    const tall = strip?.bars.find((b) => b.fromKey === TALL_WEEK.fromKey);
+    const visiblePeak = Math.max(
+      0,
+      ...(strip?.bars.filter((b) => b.visible).map((b) => b.ratio) ?? []),
+    );
+    check(
+      `${tag} / week strip starts at the recent end`,
+      stripReady && strip !== null && strip.scrollMax > 1
+        && Math.abs(strip.scrollLeft - strip.scrollMax) <= 1,
+      JSON.stringify(strip && { ready: stripReady, left: strip.scrollLeft, max: strip.scrollMax }),
+    );
+    check(
+      `${tag} / the tall oldest week is off screen`,
+      tall !== undefined && !tall.visible,
+      JSON.stringify(tall),
+    );
+    check(
+      `${tag} / visible mini-bars scale to the visible window`,
+      visiblePeak >= 0.5,
+      `tallest visible bar is ${(visiblePeak * 100).toFixed(1)}% of its track`,
+    );
+    check(
+      `${tag} / every mini-bar stays inside its track`,
+      Boolean(strip) && strip.bars.length > 0 && strip.bars.every((b) => b.ratio <= 1.01),
+      JSON.stringify(strip?.bars.filter((b) => b.ratio > 1.01)),
+    );
   }
   /** The person filter: the longest list in the app, and the one that grows. */
   await visit('reports-picker', async () => {
@@ -1557,16 +1644,8 @@ try {
   }
 } catch (e) {
   check('the tour completed', false, String(e).split('\n')[0].slice(0, 200));
-  console.error(e);
-  // What the screen was actually showing when it died.
-  if (lastOpened) {
-    const shot = join(SHOTS, 'FAILED.png');
-    await lastOpened.screenshot({ path: shot, fullPage: true }).catch(() => {});
-    const text = await lastOpened
-      .evaluate(() => document.body.innerText.slice(0, 400))
-      .catch(() => '(the page was already gone)');
-    console.error(`\n--- the page was showing ---\n${text}\n--- and is photographed at ${shot} ---`);
-  }
+  // Keep the failing page's screenshot and visible text before teardown.
+  await captureFailure(e);
 }
 
 const failed = results.filter((r) => !r.ok);

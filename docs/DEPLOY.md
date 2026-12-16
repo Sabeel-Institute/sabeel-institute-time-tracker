@@ -123,6 +123,11 @@ npx sabeel-ci ci-functions verify --since <the time the deploy started, ISO>
   without it, knip ignores it as unused, and Dependabot leaves its majors
   alone: it stays on the 3.x line the buildpack itself installs for Node 22
   until a major is taken on purpose.
+- **Cloud Build installs from `functions/package-lock.json`.** Dependabot bumps
+  the root lock, so `npx sabeel-ci sync-functions-lock` pins direct dependencies
+  to it; `functions/test/unit/functionsLockfile.test.ts` also holds the patched
+  transitive families (`fast-xml-parser`, `websocket-driver`, `cross-spawn`) to
+  the root lock so a backend deploy cannot install an older security fix.
 - Hosting serves `app/dist-web`, which the hosting predeploy in `firebase.json`
   rebuilds (`npm run web:export -w @sabeel/app`) on every hosting deploy.
 - **Web push's public key is committed** (`VAPID_PUBLIC_KEY` in

@@ -318,6 +318,7 @@ running it. What it checks, and the failure each one is for:
 | every screen has a way out | a pushed screen with no header Back is a dead end on a phone browser — there is no hardware Back there; the root answers with Sign out |
 | a native field fits its own value | a field squashed by a flex row neither bleeds nor overlaps, so nothing else can see it |
 | the width produced the layout it should | buttons stretch below the breakpoint and hug their label above it; card grids stack below and flow above |
+| visible mini-bars scale to the visible window | one off-screen tall week in the oldest month flattens every visible bar; every bar also stays inside its own track |
 | targets under 44px | **reported, never failed** — informational |
 
 Design decisions worth not undoing:
@@ -333,7 +334,8 @@ Design decisions worth not undoing:
   sole provisioner and a hand-written user doc is a shape production never makes.
 - **The seeds are the shapes that BREAK layouts**: the longest realistic activity
   name, a note longer than its row, a rejection reason of real length, an
-  overlapping pair, a week with nothing in it.
+  overlapping pair, a week with nothing in it, and a very tall week in the
+  oldest month Hours reaches (off screen at the strip's recent end).
 - **The interesting weeks live in the previous month, always, and are its
   INTERIOR ones.** The month strip shows one month, so a tour wanting three past
   weeks in the current one would break on the 1st — a harness that fails on some
@@ -416,9 +418,14 @@ Beyond the flows themselves, the harness encodes:
 - **Truncates `shots/emulator.log` per run.** A stale log from days earlier
   once produced confident, wrong conclusions.
 - **Captures failing responses from the functions, Firestore and Auth emulators
-  with their response bodies**, and dumps them (plus console errors and per-page
-  screenshots) on failure. This replaced hand-writing a one-off repro script to
-  see a server error.
+  with their response bodies**, and dumps them plus console errors on failure.
+  This replaced hand-writing a one-off repro script to see a server error.
+- **Saves each open page's screenshot and visible text on failure.** All three
+  browser suites wire `scripts/lib/failure.mjs`: `watchPage` registers every page
+  (including popups and provisioning pages), and the suite catch or process hook
+  writes `shots/<suite>-FAIL[-<label>].{png,txt}` before the browser closes,
+  logging the original error first. `functions/test/unit/failureShots.test.mjs`
+  holds the wiring and the capture behavior.
 - **Records every console error with its URL.** Chromium words a failed request
   as "Failed to load resource: ... status of 400" and nothing else, so the URL
   is what says which request it was.
