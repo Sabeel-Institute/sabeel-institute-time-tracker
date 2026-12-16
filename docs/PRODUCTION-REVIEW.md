@@ -306,6 +306,10 @@ supply-chain/license audit. Emulator was intentionally not run (shared machine).
   (a self-approver escaping the submitted-period freeze) was wrong. Probe, then
   pair each `assertFails` with a positive control — several existing tests were
   passing for reasons other than the one they named.
+- 2026-12-16 — Bug-hunt round 1 (see `docs/BUG-HUNT-2026-12-16.md`): session
+  claims/sign-out, notification cleanup/rotation, DST editing, reporting
+  cross-timezone/readiness/retries, rules hardening, reminder/FCM/auto-close
+  resilience, and screen state fixes; unit + emulator suites green.
 - 2026-10-22 — M6 moved to the Sabeel apps' shared Hosting shape: `DENY` and
   `frame-ancestors 'none'` everywhere but `/__/**`, in place of
   `SAMEORIGIN` on every path.

@@ -74,6 +74,18 @@ describe('applyUserAccess (admin approval flow)', () => {
     );
   });
 
+  it('refuses a caller whose profile is disabled or no longer an admin, whatever the token says', async () => {
+    const disabledAdmin = freshUid('admin');
+    const demotedAdmin = freshUid('admin');
+    const target = freshUid('target');
+    await seedUser(disabledAdmin, { status: 'disabled', admin: true });
+    await seedUser(demotedAdmin, { status: 'active', admin: false, role: 'manager' });
+    await seedUser(target, { status: 'pending' });
+    await expect(applyUserAccess(disabledAdmin, { uid: target, status: 'active' })).rejects.toThrow(/Admin required/);
+    await expect(applyUserAccess(demotedAdmin, { uid: target, status: 'active' })).rejects.toThrow(/Admin required/);
+    expect((await getFirestore().doc(`users/${target}`).get()).data()).toMatchObject({ status: 'pending' });
+  });
+
   it('404s on a user without a profile doc', async () => {
     const admin = freshUid('admin');
     await seedUser(admin, { status: 'active', admin: true });

@@ -18,6 +18,8 @@ import { requireActive } from './auth';
 import { guarded, sentryDsn } from './sentry';
 
 type Period = ReturnType<typeof periodRangeFor>;
+/** Keep the transaction comfortably under Firestore's 500-write limit. */
+const MAX_COPY_ENTRIES = 400;
 
 function entryQuery(uid: string, period: Period) {
   return getFirestore().collection(COLLECTIONS.timeEntries)
@@ -80,6 +82,9 @@ export async function copyPreviousWeek(uid: string, periodKey: unknown) {
       });
     }
 
+    if (copies.length > MAX_COPY_ENTRIES) {
+      throw new HttpsError('failed-precondition', 'The previous week has too many entries to copy at once. Add them by hand.');
+    }
     const activities = [...new Set(copies.map((entry) => entry.activityId))];
     if (activities.length > 0) {
       const refs = activities.map((id) => db.collection(COLLECTIONS.activities).doc(id));

@@ -30,13 +30,21 @@ function isDeadToken(code: string | undefined): boolean {
   return !!code && DEAD_TOKEN_CODES.has(code);
 }
 
+const FCM_BATCH_SIZE = 500;
+
 async function sendToFcm(tokens: string[], notif: Notif): Promise<SendOutcome> {
   if (tokens.length === 0) return { stale: [], sent: 0 };
-  const res = await getMessaging().sendEachForMulticast({ tokens, ...fcmMessage(notif) });
-  const stale = res.responses.flatMap((r, i) =>
-    !r.success && isDeadToken((r.error as { code?: string } | undefined)?.code) ? [tokens[i]] : [],
-  );
-  return { stale, sent: res.successCount };
+  const stale: string[] = [];
+  let sent = 0;
+  for (let i = 0; i < tokens.length; i += FCM_BATCH_SIZE) {
+    const batch = tokens.slice(i, i + FCM_BATCH_SIZE);
+    const res = await getMessaging().sendEachForMulticast({ tokens: batch, ...fcmMessage(notif) });
+    for (const [j, r] of res.responses.entries()) {
+      if (!r.success && isDeadToken((r.error as { code?: string } | undefined)?.code)) stale.push(batch[j]);
+    }
+    sent += res.successCount;
+  }
+  return { stale, sent };
 }
 
 /**

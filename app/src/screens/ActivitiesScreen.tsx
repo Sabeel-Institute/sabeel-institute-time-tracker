@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import type { TokenClaims } from '@sabeel/shared';
 import {
@@ -6,6 +6,7 @@ import {
   createActivity,
   deleteActivity,
   setActivityStatus,
+  ACTIVITY_NAME_MAX,
   type Activity,
 } from '../activities';
 import { confirmAction } from '../confirm';
@@ -22,15 +23,20 @@ export function ActivitiesScreen({ selfUid, claims }: { selfUid: string; claims:
   const archived = rows?.filter((a) => a.status === 'archived') ?? [];
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const adding = useRef(false);
 
   const add = async () => {
-    if (!name.trim()) return;
+    if (adding.current || !name.trim()) return;
+    adding.current = true;
+    const submitted = name;
     setError(null);
     try {
-      await createActivity({ name, createdBy: selfUid });
-      setName('');
+      await createActivity({ name: submitted, createdBy: selfUid });
+      setName((current) => (current === submitted ? '' : current));
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      adding.current = false;
     }
   };
 
@@ -39,7 +45,8 @@ export function ActivitiesScreen({ selfUid, claims }: { selfUid: string; claims:
     try {
       await setActivityStatus(id, status);
     } catch (e) {
-      setError((e as Error).message);
+      const code = (e as { code?: string }).code;
+      setError(code === 'permission-denied' ? 'You can no longer change activities.' : (e as Error).message);
     }
   };
 
@@ -55,7 +62,8 @@ export function ActivitiesScreen({ selfUid, claims }: { selfUid: string; claims:
     try {
       await deleteActivity(a.id);
     } catch (e) {
-      setError((e as Error).message);
+      const code = (e as { code?: string }).code;
+      setError(code === 'permission-denied' ? 'You can no longer delete activities.' : (e as Error).message);
     }
   };
 
@@ -85,6 +93,7 @@ export function ActivitiesScreen({ selfUid, claims }: { selfUid: string; claims:
           value={name}
           onChangeText={setName}
           onSubmitEditing={add}
+          maxLength={ACTIVITY_NAME_MAX}
           placeholder="New activity name"
           placeholderTextColor={t.text.muted}
           style={styles.input}

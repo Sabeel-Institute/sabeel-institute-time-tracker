@@ -50,19 +50,21 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
   const people = useReportPeople(users);
   const eligible = useApproverUids();
   const activities = useActivities({ includeArchived: true });
-  const { data, error } = useReportWeeks(
+  const { data, error, retry } = useReportWeeks(
     useMemo(() => ({ uid, fromKey: SINCE_THE_START, toKey: monthDays(thisMonth).toKey }), [uid, thisMonth]),
   );
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [status, setStatus] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const user = users?.find((u) => u.uid === uid);
+  const shownName = user?.displayName ?? displayName;
   const person: ReportPerson = useMemo(
     () =>
       people?.find((p) => p.uid === uid)
-      ?? { uid, name: displayName, email: '', joinedKey: null, active: false, approverUid: null, admin: false },
-    [people, uid, displayName],
+      ?? { uid, name: shownName, email: '', joinedKey: null, active: false, approverUid: null, admin: false },
+    [people, uid, shownName],
   );
   const nameOf = (id: string) => users?.find((u) => u.uid === id)?.displayName.split(' ')[0] ?? 'someone';
   const activityName = (id: string) =>
@@ -83,9 +85,15 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
 
   if (!model) {
     return (
-      <Screen title={displayName} width="read">
-        <ErrorText error={error} />
-        <Spinner label="Finding their weeks…" />
+      <Screen title={shownName} width="read">
+        {error && !data ? (
+          <>
+            <ErrorText error={error} />
+            <Button label="Try again" onPress={retry} />
+          </>
+        ) : (
+          <Spinner label="Finding their weeks…" />
+        )}
       </Screen>
     );
   }
@@ -106,9 +114,15 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
   const isOpen = (m: string) => onlyOpen || (expanded[m] ?? m === first);
 
   const download = async () => {
-    const csv = summaryCsv('week', { index: model.index, people: [person], weeks: model.weeks, activityId: null, pending: true, activityName });
-    const file = exportFileName(model.weeks[0].fromKey, model.weeks[model.weeks.length - 1].toKey, 'week', true, person.name);
-    setStatus(await saveCsv(file, csv));
+    setDownloadError(null);
+    setStatus(null);
+    try {
+      const csv = summaryCsv('week', { index: model.index, people: [person], weeks: model.weeks, activityId: null, pending: true, activityName });
+      const file = exportFileName(model.weeks[0].fromKey, model.weeks[model.weeks.length - 1].toKey, 'week', true, person.name);
+      setStatus(await saveCsv(file, csv));
+    } catch (e) {
+      setDownloadError((e as Error).message);
+    }
   };
 
   const shown = model.months
@@ -116,7 +130,7 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
     .filter((m) => m.weeks.length > 0);
 
   return (
-    <Screen title={displayName} subtitle={[role, approver].filter(Boolean).join(' · ')} width="read">
+    <Screen title={shownName} subtitle={[role, approver].filter(Boolean).join(' · ')} width="read">
       <ErrorText error={error} />
       <View style={styles.tiles}>
         <Tile hero>
@@ -195,6 +209,7 @@ export function PersonDetailScreen({ uid, displayName, month }: { uid: string; d
         <Button label="Download CSV" kind="quiet" onPress={download} />
       </View>
       {status ? <Text style={styles.detail}>{status}</Text> : null}
+      <ErrorText error={downloadError} />
     </Screen>
   );
 }

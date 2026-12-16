@@ -32,8 +32,8 @@ vi.mock('./notifRouting', () => ({ openNotifRoute: vi.fn() }));
 vi.mock('./sentry', () => ({ captureError: vi.fn() }));
 
 import { getToken, isSupported } from 'firebase/messaging';
-import { setDoc } from 'firebase/firestore';
-import { canOpenPushSettings, enablePush, openPushSettings, registerPush, pushPromptState } from './notify.web';
+import { deleteDoc, setDoc } from 'firebase/firestore';
+import { canOpenPushSettings, enablePush, openPushSettings, registerPush, pushPromptState, unregisterPush } from './notify.web';
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
 
@@ -53,6 +53,15 @@ function browser(permission: 'default' | 'granted' | 'denied', answer = 'granted
   Object.defineProperty(globalThis, 'PushManager', { value: class {}, configurable: true });
   Object.defineProperty(globalThis, 'Notification', {
     value: { permission, requestPermission },
+    configurable: true,
+  });
+  const store = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    },
     configurable: true,
   });
 }
@@ -94,6 +103,16 @@ describe('registerPush — the sign-in path', () => {
     browser('default');
     await expect(registerPush('user-1')).resolves.toBe(false);
     expect(setDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('unregisterPush', () => {
+  it('deletes the stored token even when permission is now denied', async () => {
+    browser('denied');
+    globalThis.localStorage.setItem('sabeel.pushRegistration', JSON.stringify({ uid: 'user-1', token: 'old-token' }));
+    await unregisterPush('user-1');
+    expect(deleteDoc).toHaveBeenCalledTimes(1);
+    expect(globalThis.localStorage.getItem('sabeel.pushRegistration')).toBeNull();
   });
 });
 

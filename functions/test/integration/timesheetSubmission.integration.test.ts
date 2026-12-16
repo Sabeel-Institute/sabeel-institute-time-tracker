@@ -96,8 +96,8 @@ describe('submission checks the exact hours the member reviewed', () => {
   it('accepts an empty week without a review and preserves empty resubmission after rejection', async () => {
     await getFirestore().doc('config/timesheetReview').set({ ...DEFAULT_REVIEW_LIMITS, maxEntryMinutes: 60 });
     await getFirestore().doc('timeEntries/neighboring-timer').set({
-      ...entry, id: 'neighboring-timer', dayKey: '2026-07-11', periodKey: '2026-07-05',
-      start: Date.UTC(2026, 6, 11, 23), end: null,
+      ...entry, id: 'neighboring-timer', dayKey: '2026-07-08', periodKey: '2026-07-05',
+      start: Date.UTC(2026, 6, 8, 23), end: null,
     });
     await submitReviewed(request([]), uid, false);
     const original = (await sheetRef().get()).data() as TimesheetDoc;

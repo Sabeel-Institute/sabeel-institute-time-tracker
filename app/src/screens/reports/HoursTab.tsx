@@ -58,6 +58,7 @@ export function HoursTab({
   activities,
   activityName,
   error,
+  onRetry,
 }: {
   todayKey: string;
   data: ReportWeeks | undefined;
@@ -67,6 +68,7 @@ export function HoursTab({
   activities: Activity[] | undefined;
   activityName: (id: string) => string;
   error: string | null;
+  onRetry: () => void;
 }) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { isWide } = useLayout();
@@ -109,7 +111,12 @@ export function HoursTab({
   );
 
   if (!base || !view) {
-    return (
+    return error && !data ? (
+      <>
+        <ErrorText error={error} />
+        <Button label="Try again" onPress={onRetry} />
+      </>
+    ) : (
       <>
         <ErrorText error={error} />
         <Spinner label="Adding up the hours…" />

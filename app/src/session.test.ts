@@ -22,6 +22,13 @@ const fb = vi.hoisted(() => ({
   disableNetwork: vi.fn(async () => undefined),
   enableNetwork: vi.fn(async () => undefined),
   lookUpAccount: vi.fn(async (): Promise<'exists' | 'deleted' | 'unknown'> => 'exists'),
+  getIdTokenResult: vi.fn(async (_force?: boolean): Promise<{
+    claims: { status: string; role: string; admin: boolean };
+  }> => ({
+    claims: { status: 'pending', role: 'member', admin: false },
+  })),
+  unregisterPush: vi.fn(async () => undefined),
+  signOutCalls: 0,
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -30,6 +37,7 @@ vi.mock('firebase/auth', () => ({
     return () => undefined;
   },
   signOut: async () => {
+    fb.signOutCalls++;
     fb.auth.currentUser = null;
     fb.authCallback?.(null);
   },
@@ -49,13 +57,13 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('./firebase', () => ({ auth: fb.auth, db: {} }));
 vi.mock('./auth/accountLookup', () => ({ lookUpAccount: fb.lookUpAccount }));
 vi.mock('./auth/google', () => ({ googleSignOut: async () => undefined }));
-vi.mock('./notify', () => ({ unregisterPush: async () => undefined }));
+vi.mock('./notify', () => ({ unregisterPush: fb.unregisterPush }));
 vi.mock('./sentry', () => ({ setSentryUser: () => undefined }));
 
 const user = {
   uid: 'u1',
   email: 'new.colleague@oursabeel.com',
-  getIdTokenResult: async () => ({ claims: { status: 'pending', role: 'member', admin: false } }),
+  getIdTokenResult: (force?: boolean) => fb.getIdTokenResult(force),
 };
 const profile = {
   displayName: 'New Colleague',
@@ -85,10 +93,14 @@ async function signIn() {
 }
 
 /** What the live profile listener hears. */
-async function profileSnapshot(exists: boolean) {
+function deliverProfile(exists: boolean, data = profile) {
   const listener = fb.profileListeners.filter((l) => l.live).at(-1);
   if (!listener) throw new Error('no live profile listener');
-  listener.next({ exists: () => exists, data: () => profile });
+  listener.next({ exists: () => exists, data: () => data });
+}
+
+async function profileSnapshot(exists: boolean, data = profile) {
+  deliverProfile(exists, data);
   await vi.advanceTimersByTimeAsync(0);
 }
 
@@ -100,6 +112,11 @@ beforeEach(() => {
   fb.lookUpAccount.mockResolvedValue('exists');
   fb.disableNetwork.mockClear();
   fb.enableNetwork.mockClear();
+  fb.getIdTokenResult.mockReset();
+  fb.getIdTokenResult.mockResolvedValue({ claims: { status: 'pending', role: 'member', admin: false } });
+  fb.unregisterPush.mockReset();
+  fb.unregisterPush.mockResolvedValue(undefined);
+  fb.signOutCalls = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -185,5 +202,68 @@ describe('a new account waiting for its profile', () => {
     await wait(60_000);
     expect(s.now().phase).toBe('signedOut');
     expect(fb.lookUpAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe('refreshing claims when the profile stamp moves', () => {
+  it('retries after a failed forced refresh instead of staying on pending claims', async () => {
+    let fail = true;
+    fb.getIdTokenResult.mockImplementation(async (force?: boolean) => {
+      if (force) {
+        if (fail) throw new Error('offline');
+        return { claims: { status: 'active', role: 'member', admin: false } };
+      }
+      return { claims: { status: 'pending', role: 'member', admin: false } };
+    });
+    const s = await signIn();
+    await profileSnapshot(true, { ...profile, status: 'active' });
+    const first = s.now();
+    expect(first.phase).toBe('signedIn');
+    if (first.phase === 'signedIn') expect(first.claims.status).toBe('pending');
+
+    fail = false;
+    await wait(5_000);
+    const second = s.now();
+    expect(second.phase).toBe('signedIn');
+    if (second.phase === 'signedIn') expect(second.claims.status).toBe('active');
+  });
+
+  it('coalesces overlapping snapshots for one stamp so a cached read cannot win', async () => {
+    let resolveForced: ((v: { claims: { status: string; role: string; admin: boolean } }) => void) | null = null;
+    const forced = new Promise<{ claims: { status: string; role: string; admin: boolean } }>((resolve) => {
+      resolveForced = resolve;
+    });
+    fb.getIdTokenResult.mockImplementation(async (force?: boolean) => {
+      if (force) return forced;
+      return { claims: { status: 'pending', role: 'member', admin: false } };
+    });
+    const s = await signIn();
+    const active = { ...profile, status: 'active', claimsUpdatedAt: 2 };
+    deliverProfile(true, active);
+    deliverProfile(true, active);
+    await vi.advanceTimersByTimeAsync(0);
+    resolveForced!({ claims: { status: 'active', role: 'manager', admin: false } });
+    await vi.advanceTimersByTimeAsync(0);
+    const now = s.now();
+    expect(now.phase).toBe('signedIn');
+    if (now.phase === 'signedIn') {
+      expect(now.claims).toEqual({ status: 'active', role: 'manager', admin: false });
+    }
+    expect(fb.getIdTokenResult.mock.calls.filter(([force]) => force === true)).toHaveLength(1);
+  });
+});
+
+describe('signing out', () => {
+  it('does not hang when push cleanup never settles offline', async () => {
+    fb.unregisterPush.mockReturnValue(new Promise(() => undefined));
+    const s = await signIn();
+    await profileSnapshot(true);
+    const out = s.session.signOut();
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(fb.signOutCalls).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    await out;
+    expect(fb.signOutCalls).toBe(1);
+    expect(s.now().phase).toBe('signedOut');
   });
 });

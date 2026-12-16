@@ -26,9 +26,16 @@ export function useActivities(opts: { includeArchived: boolean }): Activity[] | 
   );
 }
 
+export const ACTIVITY_NAME_MAX = 200;
+
 export function createActivity(input: { name: string; createdBy: string }): Promise<unknown> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Enter an activity name.');
+  if (name.length > ACTIVITY_NAME_MAX) {
+    throw new Error(`Activity names can be at most ${ACTIVITY_NAME_MAX} characters.`);
+  }
   const docBody: ActivityDoc = {
-    name: input.name.trim(),
+    name,
     status: 'active',
     createdAt: Date.now(),
     createdBy: input.createdBy,

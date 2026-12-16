@@ -66,6 +66,14 @@ export async function applyUserAccess(callerUid: string, input: UserAccessInput)
   const db = getFirestore();
   const auth = getAuth();
 
+  // Rules trust the ID token, which can outlive a disabled/demoted admin by up
+  // to an hour. Re-read the caller's profile so a stale admin token cannot
+  // re-enable or re-promote its holder (or change anyone else).
+  const caller = (await db.collection('users').doc(callerUid).get()).data() as UserDoc | undefined;
+  if (!caller || caller.status !== 'active' || caller.admin !== true) {
+    throw new HttpsError('permission-denied', 'Admin required.');
+  }
+
   const userRef = db.collection('users').doc(input.uid);
   const snap = await userRef.get();
   if (!snap.exists) {
@@ -119,6 +127,9 @@ export async function applyUserAccess(callerUid: string, input: UserAccessInput)
   // expiry. Residual window: an ID token already in hand stays valid until it
   // expires — Firestore rules cannot check revocation time.
   const lostAccess =
+    input.status === 'disabled' ||
+    input.role === 'member' ||
+    input.admin === false ||
     (current.status === 'active' && next.status !== 'active') ||
     (current.role === 'manager' && next.role !== 'manager') ||
     (current.admin === true && next.admin !== true);

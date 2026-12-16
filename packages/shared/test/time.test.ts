@@ -85,11 +85,29 @@ describe('epochFor — wall time in a timezone back to an instant', () => {
     expect(timeOfDayFor(t, 'America/Chicago')).toBe('14:30');
   });
 
-  it('resolves a nonexistent DST-gap time without crashing', () => {
+  it('resolves a nonexistent DST-gap time forward in every zone', () => {
     // 02:30 on 2026-03-08 doesn't exist in Los Angeles; it lands on that day
-    // at a shifted clock time.
-    const t = epochFor('2026-03-08', '02:30', 'America/Los_Angeles');
-    expect(dayKeyFor(t, 'America/Los_Angeles')).toBe('2026-03-08');
+    // at a shifted clock time (03:30).
+    const la = epochFor('2026-03-08', '02:30', 'America/Los_Angeles');
+    expect(dayKeyFor(la, 'America/Los_Angeles')).toBe('2026-03-08');
+    expect(timeOfDayFor(la, 'America/Los_Angeles')).toBe('03:30');
+    // Europe/Berlin springs forward on 2026-03-29 02:00 -> 03:00; the shifted
+    // clock is 03:30 CEST, not 01:30 CET.
+    const berlin = epochFor('2026-03-29', '02:30', 'Europe/Berlin');
+    expect(dayKeyFor(berlin, 'Europe/Berlin')).toBe('2026-03-29');
+    expect(timeOfDayFor(berlin, 'Europe/Berlin')).toBe('03:30');
+  });
+
+  it('picks the preferred side of a repeated fall-back time', () => {
+    const first = Date.parse('2026-11-01T06:30:00Z'); // 01:30 CDT
+    const second = Date.parse('2026-11-01T07:30:00Z'); // 01:30 CST
+    expect(epochFor('2026-11-01', '01:30', 'America/Chicago')).toBe(first);
+    expect(epochFor('2026-11-01', '01:30', 'America/Chicago', second)).toBe(second);
+  });
+
+  it('formats midnight as 00:xx, not 24:xx', () => {
+    expect(timeOfDayFor(Date.UTC(2026, 10, 1, 0, 0), 'UTC')).toBe('00:00');
+    expect(epochFor('2026-11-01', '00:30', 'UTC')).toBe(Date.UTC(2026, 10, 1, 0, 30));
   });
 });
 

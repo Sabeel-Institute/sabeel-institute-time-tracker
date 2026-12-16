@@ -33,8 +33,10 @@ export function ReportProblemScreen({ uid }: { uid: string }) {
   // Button's busy flag is state, a render late; a same-frame second tap would
   // otherwise send the report twice.
   const sending = useRef(false);
+  const currentText = useRef(text);
 
   const edit = (value: string) => {
+    currentText.current = value;
     setText(value);
     keepReportDraft(uid, value);
     setNotice(null);
@@ -43,12 +45,16 @@ export function ReportProblemScreen({ uid }: { uid: string }) {
   const send = async () => {
     if (sending.current) return;
     sending.current = true;
+    const sent = currentText.current;
     setError(null);
     setNotice(null);
     try {
-      const mail = await sendProblemReport(text);
-      setText('');
-      keepReportDraft(uid, '');
+      const mail = await sendProblemReport(sent);
+      if (currentText.current === sent) {
+        currentText.current = '';
+        setText('');
+        keepReportDraft(uid, '');
+      }
       setNotice(mail === 'failed' ? KEPT_NOT_EMAILED : SENT_MESSAGE);
     } catch (e) {
       setError(explainReportError(e));

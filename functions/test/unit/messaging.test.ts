@@ -135,6 +135,16 @@ describe('where each device goes', () => {
     await m.send([android('a')], NOTIF);
     expect(m.sendToApns).toHaveBeenCalledTimes(1);
   });
+
+  it('splits FCM tokens into batches of 500', async () => {
+    const m = await live();
+    const devices = Array.from({ length: 501 }, (_, i) => android(`tok-${i}`));
+    const out = await m.send(devices, NOTIF);
+    expect(out.sent).toBe(501);
+    expect(m.sendEachForMulticast).toHaveBeenCalledTimes(2);
+    expect((m.sendEachForMulticast.mock.calls[0][0] as { tokens: string[] }).tokens).toHaveLength(500);
+    expect((m.sendEachForMulticast.mock.calls[1][0] as { tokens: string[] }).tokens).toHaveLength(1);
+  });
 });
 
 describe('one service failing', () => {

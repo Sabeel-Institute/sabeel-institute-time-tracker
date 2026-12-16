@@ -28,4 +28,10 @@ describe('csvCell — CSV formula-injection guard (M4)', () => {
     expect(csvCell('a,b')).toBe('"a,b"');
     expect(csvCell('she said "hi"')).toBe('"she said ""hi"""');
   });
+
+  it('quotes bare carriage returns so a newline cannot smuggle a formula into a row', () => {
+    expect(csvCell('A\r=1+1')).toBe('"A\r=1+1"');
+    expect(csvCell('\r=1+1')).toBe('"\'\r=1+1"');
+    expect(csvCell('A\r\nB')).toBe('"A\r\nB"');
+  });
 });

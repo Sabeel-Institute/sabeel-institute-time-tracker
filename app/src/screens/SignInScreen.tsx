@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { PRIVACY_URL } from '@sabeel/shared';
 import { signInWithGoogle, REAL_GOOGLE_AVAILABLE } from '../auth/google';
 import { devSignInAsGoogle } from '../auth/devSignIn';
 import { signInWithEmail } from '../auth/email';
+import { takeRedirectSignInError } from '../auth/redirectError';
 import { signInMessage } from '../auth/signInMessage';
 import { USE_EMULATORS } from '../env';
 import { Button, ErrorText, TextButton, TextLink } from '../components/ui';
@@ -43,6 +44,14 @@ export function SignInScreen() {
     if (report) captureError(e, { source });
     setError(text);
   };
+
+  // A failed web redirect sign-in settles before this screen mounts; show it.
+  useEffect(() => {
+    const e = takeRedirectSignInError();
+    if (e === null) return;
+    const { text } = signInMessage(e);
+    setError(text);
+  }, []);
 
   const google = async () => {
     setError(null);
@@ -107,6 +116,7 @@ export function SignInScreen() {
               autoComplete="email"
               textContentType="username"
               inputMode="email"
+              accessibilityLabel="Email"
               style={styles.input}
               placeholder="Email"
               placeholderTextColor={t.text.muted}
@@ -121,6 +131,7 @@ export function SignInScreen() {
               secureTextEntry
               autoComplete="current-password"
               textContentType="password"
+              accessibilityLabel="Password"
               style={styles.input}
               placeholder="Password"
               placeholderTextColor={t.text.muted}

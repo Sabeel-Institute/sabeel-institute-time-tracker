@@ -88,6 +88,7 @@ export function PayrollTab({
   eligible,
   activityName,
   error,
+  onRetry,
 }: {
   month: string;
   onMonth: (m: string) => void;
@@ -101,6 +102,7 @@ export function PayrollTab({
   eligible: ReadonlySet<string> | undefined;
   activityName: (id: string) => string;
   error: string | null;
+  onRetry: () => void;
 }) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { isWide } = useLayout();
@@ -140,7 +142,11 @@ export function PayrollTab({
       />
       <ErrorText error={error} />
       {!model ? (
-        <Spinner label={`Adding up ${name}…`} />
+        error && !data ? (
+          <Button label="Try again" onPress={onRetry} />
+        ) : (
+          <Spinner label={`Adding up ${name}…`} />
+        )
       ) : (
         <>
           <View style={styles.actions}>

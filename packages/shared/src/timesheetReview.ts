@@ -118,7 +118,10 @@ export function timesheetReviewEntries(nearby: ReviewEntry[], period: ReviewPeri
     entries,
     needsReview,
     conflicts: new Set(entries.filter((entry) => overlaps.has(entry.id)).map((entry) => entry.id)),
-    hasRunning: entries.some((entry) => entry.end === null),
+    // A timer started on the previous day (inside the nearby range) can still
+    // be running into this period; block until it closes rather than approve a
+    // week a finishing session would overlap.
+    hasRunning: nearby.some((entry) => entry.end === null && entry.dayKey <= period.toKey),
     review: needsReview && limits ? reviewTimesheet(limits, nearby, period) : undefined,
   };
 }

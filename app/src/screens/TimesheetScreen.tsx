@@ -91,7 +91,7 @@ export function TimesheetScreen({
 
   const period = periodRangeFor(anchor);
   // Wait for the entries before showing an empty week or enabling submission.
-  const { loaded, synced, entries, conflicts, needsReview, review } = useTimesheetReview(uid, period.fromKey, period.toKey);
+  const { loaded, synced, entries, conflicts, needsReview, review, hasRunning } = useTimesheetReview(uid, period.fromKey, period.toKey);
   const sheet = useTimesheet(uid, period.fromKey);
   const status = sheet === undefined ? undefined : (sheet?.status ?? 'draft');
 
@@ -136,12 +136,11 @@ export function TimesheetScreen({
       title="Timesheet approver"
     />
   );
-  const hasRunningInPeriod = entries.some((e) => e.end === null);
   const started = periodHasStarted(period.fromKey, todayKey);
   const editable = status === 'draft' || status === 'rejected';
   const submittedReview = recordedReviewFor(sheet?.submissionReview, sheet?.submittedAt);
   const highlights = reviewHighlights(editable ? review : status === 'approved' ? recordedReviewFor(sheet?.approvalReview, sheet?.decidedAt) : submittedReview);
-  const blocked = !loaded || !synced || (needsReview && !review) || !approverUid || hasRunningInPeriod || conflicts.size > 0;
+  const blocked = !loaded || !synced || (needsReview && !review) || !approverUid || hasRunning || conflicts.size > 0;
   const confirmation = useReviewConfirmation(
     JSON.stringify([uid, period.fromKey, sheet ? timesheetRevision(sheet) : status, blocked, approverUid, timesheetEntriesVersion(entries)]), review, setError,
   );
@@ -266,7 +265,7 @@ export function TimesheetScreen({
           {!approverUid ? (
             <Text style={styles.warn}>Choose who approves your hours above, then submit.</Text>
           ) : null}
-          {hasRunningInPeriod ? <Text style={styles.hint}>Clock out before you submit this week.</Text> : null}
+          {hasRunning ? <Text style={styles.hint}>Clock out before you submit this week.</Text> : null}
           {loaded && !synced ? <Text style={styles.hint}>Checking for the latest hours before you can submit…</Text> : null}
           {conflicts.size > 0 ? (
             <Text style={styles.warn}>Some entries overlap. Fix the flagged times before you submit.</Text>

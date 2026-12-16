@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { doc, updateDoc } from 'firebase/firestore';
+import { useFocusEffect } from '@react-navigation/native';
+import { doc, runTransaction } from 'firebase/firestore';
 import { COLLECTIONS, type NotifPrefs, type TokenClaims, type UserDoc } from '@sabeel/shared';
 import { db } from '../firebase';
-import { Button, Card, RowList, Screen, SectionTitle, SwitchRow } from '../components/ui';
+import { Button, Card, ErrorText, RowList, Screen, SectionTitle, SwitchRow } from '../components/ui';
 import {
   canOpenPushSettings,
   enablePush,
@@ -40,28 +41,39 @@ export function NotificationSettingsScreen({
 }) {
   const prefs = profile.notifPrefs ?? {};
   const isApprover = claims.role === 'manager' || claims.admin === true;
-  // What this device can be offered. Resolved on mount — never in the press
+  // What this device can be offered. Resolved on mount and on focus (coming
+  // back from OS settings must re-read the permission) — never in the press
   // handler below, which may not await before asking.
   const [push, setPush] = useState<
-    'checking' | 'granted' | 'denied' | 'default' | 'unsupported'
+    'checking' | 'granted' | 'denied' | 'default' | 'unsupported' | 'error'
   >('checking');
+  const [prefError, setPrefError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const state = await pushPromptState();
-      if (!live) return;
-      if (state !== 'granted') return setPush(state);
-      // Permission alone is not enough to promise delivery. Claim the token and
-      // report what actually happened, or the screen says "enabled" over a
-      // device with nothing registered behind it.
-      const ok = await registerPush(uid);
-      if (live) setPush(ok ? 'granted' : 'unsupported');
-    })();
-    return () => {
-      live = false;
-    };
+  const checkPush = useCallback(async () => {
+    const state = await pushPromptState();
+    if (state !== 'granted') return setPush(state);
+    // Permission alone is not enough to promise delivery. Claim the token and
+    // report what actually happened, or the screen says "enabled" over a
+    // device with nothing registered behind it.
+    const ok = await registerPush(uid);
+    setPush(ok ? 'granted' : 'error');
   }, [uid]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void (async () => {
+        const state = await pushPromptState();
+        if (!live) return;
+        if (state !== 'granted') return setPush(state);
+        const ok = await registerPush(uid);
+        if (live) setPush(ok ? 'granted' : 'error');
+      })();
+      return () => {
+        live = false;
+      };
+    }, [uid]),
+  );
 
   // enablePush must be the FIRST thing this handler does — a browser only
   // honours a permission request raised directly from a press, and an await
@@ -75,7 +87,7 @@ export function NotificationSettingsScreen({
       .catch(() => 'unavailable' as const)
       .then(async (result) => {
         if (result === 'granted') return setPush('granted');
-        if (result === 'unavailable') return setPush('unsupported');
+        if (result === 'unavailable') return setPush('error');
         // Re-read rather than assuming 'denied': a browser makes a refusal
         // stick, but a dismissed Android dialog leaves this askable, and the
         // button should come back rather than send someone to a settings screen
@@ -83,8 +95,19 @@ export function NotificationSettingsScreen({
         setPush(await pushPromptState());
       });
 
-  const setPref = (key: PrefKey, on: boolean) =>
-    updateDoc(doc(db, COLLECTIONS.users, uid), { notifPrefs: { ...prefs, [key]: on } });
+  const setPref = async (key: PrefKey, on: boolean) => {
+    setPrefError(null);
+    try {
+      const ref = doc(db, COLLECTIONS.users, uid);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const current = (snap.data()?.notifPrefs ?? {}) as NotifPrefs;
+        tx.update(ref, { notifPrefs: { ...current, [key]: on } });
+      });
+    } catch (e) {
+      setPrefError((e as Error).message);
+    }
+  };
 
   const rows = ROWS.filter(
     (r) =>
@@ -123,6 +146,19 @@ export function NotificationSettingsScreen({
           </>
         ) : null}
         {push === 'unsupported' ? <Text style={styles.deviceText}>This device can’t show notifications.</Text> : null}
+        {push === 'error' ? (
+          <>
+            <Text style={styles.deviceText}>Notifications could not be turned on for this device.</Text>
+            <Button
+              label="Try again"
+              kind="secondary"
+              onPress={() => {
+                setPush('checking');
+                void checkPush();
+              }}
+            />
+          </>
+        ) : null}
         {push === 'checking' ? <Text style={styles.deviceHint}>Checking this device…</Text> : null}
       </Card>
 
@@ -138,6 +174,7 @@ export function NotificationSettingsScreen({
           />
         ))}
       </RowList>
+      <ErrorText error={prefError} />
     </Screen>
   );
 }

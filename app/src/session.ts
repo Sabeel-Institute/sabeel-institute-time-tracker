@@ -62,7 +62,8 @@ function emit(next: Session) {
 }
 
 let unsubDoc: (() => void) | null = null;
-let lastClaimsStamp: number | null = null;
+/** undefined until this session's claims have been refreshed successfully once. */
+let claimsStamp: number | null | undefined = undefined;
 /**
  * Snapshot ordering guard. handleSnapshot awaits a token read (up to 8s on a
  * forced refresh, ~0 on the cached path), so two snapshots in flight can finish
@@ -70,6 +71,21 @@ let lastClaimsStamp: number | null = null;
  * takes a ticket; only the latest may emit.
  */
 let snapshotSeq = 0;
+
+interface ClaimsRead {
+  claims: TokenClaims;
+  /** True only when the forced network refresh itself succeeded. */
+  fresh: boolean;
+}
+
+/** A forced refresh in flight, shared by every snapshot that saw the same stamp. */
+let forcedClaims: { stamp: number | null; promise: Promise<ClaimsRead> } | null = null;
+/** Retry the forced refresh after a failure instead of parking the person on stale claims. */
+const CLAIMS_RETRY_MS = [5_000, 15_000, 30_000, 60_000];
+let claimsRetry: ReturnType<typeof setTimeout> | null = null;
+let claimsRetryStep = 0;
+/** The profile snapshot a retry re-runs through handleSnapshot. */
+let latestSnapshot: { user: User; snap: DocumentSnapshot } | null = null;
 
 /**
  * How long "Setting up your account…" waits for the profile before saying it
@@ -131,14 +147,39 @@ function watchProvisioning(user: User) {
   }, PROVISIONING_PATIENCE_MS);
 }
 
+function clearClaimsRetry() {
+  if (claimsRetry !== null) {
+    clearTimeout(claimsRetry);
+    claimsRetry = null;
+  }
+  claimsRetryStep = 0;
+}
+
 function stopWatching() {
   unsubDoc?.();
   unsubDoc = null;
-  lastClaimsStamp = null;
+  claimsStamp = undefined;
+  forcedClaims = null;
+  latestSnapshot = null;
+  clearClaimsRetry();
   // Invalidate anything still in flight — on a sign-out or account switch its
   // emit would restore the previous user's session.
   snapshotSeq++;
   stopProvisioningWatch();
+}
+
+function scheduleClaimsRetry() {
+  if (claimsRetry !== null) return;
+  const delay = CLAIMS_RETRY_MS[Math.min(claimsRetryStep, CLAIMS_RETRY_MS.length - 1)];
+  claimsRetryStep++;
+  claimsRetry = setTimeout(() => {
+    claimsRetry = null;
+    const latest = latestSnapshot;
+    if (!latest || auth.currentUser !== latest.user) return;
+    void handleSnapshot(latest.user, latest.snap).catch((e) => {
+      console.warn('claims refresh retry failed', e);
+    });
+  }, delay);
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
@@ -156,27 +197,32 @@ function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
  * refresh is a network round trip; bound it and fall back to the cached token so
  * neither a failure nor a hang strands the user on the provisioning spinner.
  */
-async function readClaims(user: User, forceRefresh: boolean): Promise<TokenClaims> {
+async function readClaims(user: User, forceRefresh: boolean): Promise<ClaimsRead> {
   let token;
+  let fresh = false;
   try {
     token = await withTimeout(
       user.getIdTokenResult(forceRefresh),
       forceRefresh ? 8000 : 4000,
       'token refresh',
     );
+    fresh = true;
   } catch (e) {
     console.warn('token refresh failed, falling back to cached claims', e);
     try {
       token = await withTimeout(user.getIdTokenResult(false), 4000, 'cached token');
     } catch {
-      return { status: 'pending', role: 'member', admin: false };
+      return { claims: { status: 'pending', role: 'member', admin: false }, fresh: false };
     }
   }
   const c = token.claims;
   return {
-    status: (c.status as UserDoc['status']) ?? 'pending',
-    role: (c.role as UserDoc['role']) ?? 'member',
-    admin: (c.admin as boolean) ?? false,
+    claims: {
+      status: (c.status as UserDoc['status']) ?? 'pending',
+      role: (c.role as UserDoc['role']) ?? 'member',
+      admin: (c.admin as boolean) ?? false,
+    },
+    fresh,
   };
 }
 
@@ -186,25 +232,55 @@ async function handleSnapshot(user: User, snap: DocumentSnapshot): Promise<void>
     // The trigger has not finished yet, or it rejected the account and is
     // about to delete it: the watch tells the two apart. A screen that has
     // already said "still setting up" or refused keeps saying so.
+    latestSnapshot = null;
+    clearClaimsRetry();
+    forcedClaims = null;
+    claimsStamp = undefined;
     if (current.phase === 'provisioningSlow' || current.phase === 'notProvisioned') return;
     emit({ phase: 'provisioning', uid: user.uid });
     if (!provisioningWatched) watchProvisioning(user);
     return;
   }
   stopProvisioningWatch();
+  latestSnapshot = { user, snap };
 
   const profile = snap.data() as UserDoc;
   const stamp = typeof profile.claimsUpdatedAt === 'number' ? profile.claimsUpdatedAt : null;
   // First sighting always refreshes (the trigger set claims after sign-in, so the
-  // token in hand predates them); after that, only when the stamp moves.
-  const claimsChanged = lastClaimsStamp === null || stamp !== lastClaimsStamp;
-  lastClaimsStamp = stamp;
-
-  const claims = await readClaims(user, claimsChanged);
-  // A newer snapshot overtook this one while the token was in flight; its result
-  // is the current truth and this one is stale.
-  if (seq !== snapshotSeq) return;
-  emit({ phase: 'signedIn', user, profile, claims });
+  // token in hand predates them); after that, only when the stamp moves. The
+  // stamp is marked only after a successful forced refresh: marking it before
+  // the network call turned a timeout into "pending forever" with no retry.
+  const claimsChanged = claimsStamp === undefined || stamp !== claimsStamp;
+  let result: ClaimsRead;
+  if (claimsChanged) {
+    if (!forcedClaims || forcedClaims.stamp !== stamp) {
+      const entry = { stamp, promise: readClaims(user, true) };
+      forcedClaims = entry;
+      void entry.promise.then(
+        () => {
+          if (forcedClaims === entry) forcedClaims = null;
+        },
+        () => {
+          if (forcedClaims === entry) forcedClaims = null;
+        },
+      );
+    }
+    const pending = forcedClaims;
+    result = await pending.promise;
+    // A newer snapshot overtook this one while the token was in flight; its
+    // result is the current truth and this one is stale.
+    if (seq !== snapshotSeq) return;
+    if (result.fresh) {
+      claimsStamp = stamp;
+      clearClaimsRetry();
+    } else {
+      scheduleClaimsRetry();
+    }
+  } else {
+    result = await readClaims(user, false);
+    if (seq !== snapshotSeq) return;
+  }
+  emit({ phase: 'signedIn', user, profile, claims: result.claims });
 }
 
 function watchUserDoc(user: User) {
@@ -271,13 +347,29 @@ export async function retryProvisioning(): Promise<void> {
   watchProvisioning(user);
 }
 
+/** A server-acknowledged delete never settles offline; sign-out must not wait for it forever. */
+const UNREGISTER_WAIT_MS = 1500;
+
+function settleAtMost(p: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    p.then(done, done);
+  });
+}
+
 export async function signOut(): Promise<void> {
   stopWatching();
   // Notifications target the device, not the session — deregister this device
   // first (while still authenticated) so the next account on this phone/browser
-  // doesn't receive the previous account's notifications.
+  // doesn't receive the previous account's notifications. Firestore writes
+  // resolve only after the server acknowledges them, so offline this cleanup
+  // could hang forever; bound the wait and sign out regardless.
   const uid = auth.currentUser?.uid;
-  if (uid) await unregisterPush(uid).catch(() => undefined);
+  if (uid) await settleAtMost(unregisterPush(uid), UNREGISTER_WAIT_MS);
   // Also clear the native Google session, or the next sign-in silently reuses the
   // same account with no way to switch users.
   await googleSignOut().catch(() => undefined);

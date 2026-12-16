@@ -43,6 +43,10 @@ describe('reminder window (10:00 local, Tuesday through Saturday)', () => {
   it('Singapore gets its own window at Tuesday 10am local (02:00 UTC)', () => {
     expect(inReminderWindow(Date.UTC(2026, 6, 14, 2, 15), 'Asia/Singapore')).toBe(true);
   });
+  it('treats an invalid stored timezone as no window instead of throwing', () => {
+    expect(localClock(tueUtc, 'Not/AZone')).toBeNull();
+    expect(inReminderWindow(tueUtc, 'Not/AZone')).toBe(false);
+  });
 });
 
 describe('reminderPeriod', () => {

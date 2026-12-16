@@ -12,6 +12,7 @@ import {
 import { useLiveDoc, useLiveQuery } from './liveQuery';
 import {
   COLLECTIONS,
+  MAX_ENTRY_HOURS,
   dayKeyFor,
   deviceTimeZone,
   entryMinutes,
@@ -65,7 +66,18 @@ export async function clockIn(uid: string, activity: Activity): Promise<void> {
     createdAt: now,
     updatedAt: now,
   };
-  await setDoc(doc(db, COLLECTIONS.timeEntries, runningEntryId(uid)), entry);
+  try {
+    await setDoc(doc(db, COLLECTIONS.timeEntries, runningEntryId(uid)), entry);
+  } catch (e) {
+    // Rules also deny a second clock-in (running_{uid} already exists), which
+    // is not a locked timesheet — say both possibilities without misdirecting.
+    if (e instanceof FirebaseError && e.code === 'permission-denied') {
+      throw new Error(
+        'A timer is already running on another device, or this week is locked. Refresh and try again.',
+      );
+    }
+    throw e;
+  }
 }
 
 export const SESSION_ALREADY_ENDED =
@@ -79,8 +91,15 @@ export const SESSION_ALREADY_ENDED =
  */
 export async function clockOut(session: TimeEntry): Promise<void> {
   const now = Date.now();
+  // Guard a backwards clock correction and an absurdly long stale session:
+  // rules require end > start and at most 24 hours, and a permission-denied
+  // here used to be misreported as "already stopped".
+  const end = Math.min(
+    Math.max(now, session.start + 60_000),
+    session.start + MAX_ENTRY_HOURS * 60 * 60 * 1000,
+  );
   const { id, ...fields } = session;
-  const finished: TimeEntryDoc = { ...fields, end: now, durationMinutes: entryMinutes(session.start, now), updatedAt: now };
+  const finished: TimeEntryDoc = { ...fields, end, durationMinutes: entryMinutes(session.start, end), updatedAt: end };
   const batch = writeBatch(db);
   batch.set(doc(db, COLLECTIONS.timeEntries, finishedClockEntryId(session.uid, session.start)), finished);
   batch.delete(doc(db, COLLECTIONS.timeEntries, id));
@@ -131,15 +150,15 @@ export async function createManualEntry(input: {
   await addDoc(collection(db, COLLECTIONS.timeEntries), entry);
 }
 
-/** Live view of a single entry (the running one, usually). */
-export function useEntry(entryId: string | null): TimeEntry | null {
+/** Live view of a single entry (the running one, usually). undefined = loading. */
+export function useEntry(entryId: string | null): TimeEntry | null | undefined {
   return useLiveDoc(
     () => (entryId ? doc(db, COLLECTIONS.timeEntries, entryId) : null),
     [entryId],
     {
       label: 'useEntry',
       map: (snap) => (snap.exists() ? { ...(snap.data() as TimeEntryDoc), id: snap.id } : null),
-      empty: null,
+      empty: undefined,
     },
   );
 }

@@ -37,6 +37,21 @@ describe('signInMessage', () => {
       report: true,
     });
   });
+
+  it('turns common Auth refusals into sentences, unreported', () => {
+    expect(signInMessage({ code: 'auth/user-disabled' })).toEqual({
+      text: 'This account has been disabled. Contact your administrator.',
+      report: false,
+    });
+    expect(signInMessage({ code: 'auth/operation-not-allowed' }).report).toBe(false);
+  });
+
+  it('strips the HTTP status suffix from Functions SDK messages', () => {
+    expect(signInMessage({ code: 'functions/permission-denied', message: 'Not allowed. [403]' })).toEqual({
+      text: 'Not allowed.',
+      report: true,
+    });
+  });
 });
 
 describe('signInMessage for an email and password', () => {

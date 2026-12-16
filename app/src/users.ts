@@ -20,14 +20,14 @@ export function setApprover(uid: string, approverUid: string | null): Promise<vo
  * by a manager/admin (firestore.rules /users read) — which is exactly the pair of
  * cases that need it: logging hours for yourself, or on someone else's behalf.
  */
-export function useUser(uid: string): UserRow | null {
+export function useUser(uid: string): UserRow | null | undefined {
   return useLiveDoc(
     () => doc(db, COLLECTIONS.users, uid),
     [uid],
     {
       label: 'useUser',
       map: (snap) => (snap.exists() ? { uid: snap.id, ...(snap.data() as UserDoc) } : null),
-      empty: null,
+      empty: undefined,
     },
   );
 }

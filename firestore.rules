@@ -241,6 +241,7 @@ service cloud.firestore {
           && (d.end == null
               ? !('durationMinutes' in d)
               : (d.end is int && d.end > d.start
+                 && d.end - d.start <= 24 * 60 * 60 * 1000
                  && d.durationMinutes is int
                  && d.durationMinutes > 0
                  && d.durationMinutes <= 24 * 60
@@ -279,6 +280,7 @@ service cloud.firestore {
         let session = runningPath(d.uid);
         return d.source == 'clock' && d.end != null
           && exists(session) && !existsAfter(session)
+          && get(session).data.start == d.start
           && get(session).data.createdAt == d.createdAt
           && get(session).data.activityId == d.activityId
           && get(session).data.timeZone == d.timeZone
@@ -306,7 +308,14 @@ service cloud.firestore {
         && (entryId.matches('clock_.*')
           ? (entryId == 'clock_' + request.resource.data.uid + '_' + string(request.resource.data.start)
              && request.resource.data.uid == request.auth.uid && closesRunning(request.resource.data))
-          : (exists(/databases/$(database)/documents/activities/$(request.resource.data.activityId))
+          : ((
+              entryId == runningId(request.resource.data.uid)
+                ? request.resource.data.uid == request.auth.uid
+                  && request.resource.data.end == null
+                  && request.resource.data.source == 'clock'
+                : !entryId.matches('running_.*')
+            )
+            && exists(/databases/$(database)/documents/activities/$(request.resource.data.activityId))
             && exists(/databases/$(database)/documents/users/$(request.resource.data.uid))
             && canTouchPeriod(request.resource.data.uid, request.resource.data.periodKey)
             && (

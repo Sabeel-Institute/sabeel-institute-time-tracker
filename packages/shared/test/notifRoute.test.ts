@@ -68,6 +68,14 @@ describe('decodeNotifRoute rejects anything it cannot trust', () => {
       expect(Object.keys(encodeNotifRoute(route))).not.toContain('body');
     }
   });
+
+  it('rejects malformed uids that could be used as a Firestore path', () => {
+    for (const uid of ['a/b', 'a b', 'x'.repeat(129), '']) {
+      expect(
+        decodeNotifRoute({ screen: 'TimesheetReview', uid, displayName: 'X', periodKey: '2026-07-19' }),
+      ).toBeNull();
+    }
+  });
 });
 
 describe('notifRouteNeedsApprover', () => {

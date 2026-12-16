@@ -215,6 +215,21 @@ describe('a week’s state', () => {
     const chose = indexReport(DATA, new Set(['bilal']));
     expect(chose.cell({ ...OMAR, approverUid: 'bilal' }, nov[3]).state).toBe('submitted');
   });
+  it('keeps real hours and approvals in a week that is future in the viewer timezone', () => {
+    const ahead: ReportWeeks = {
+      ...DATA,
+      hours: [['omar', '2026-12-06', 'teach', 120]],
+      sheets: [approved('omar', '2026-12-06')],
+    };
+    const idx = indexReport(ahead, ELIGIBLE);
+    const dec = weeksOfMonth('2026-12', TODAY);
+    const futureWeek = dec.find((w) => w.fromKey === '2026-12-06')!;
+    expect(futureWeek.future).toBe(true);
+    expect(idx.cell(OMAR, futureWeek)).toMatchObject({ state: 'approved', minutes: 120 });
+    expect(summarize(idx, [OMAR], dec, null).approved).toBe(120);
+    // Future weeks without data still read as future.
+    expect(idx.cell(OMAR, dec[dec.length - 1]).state).toBe('future');
+  });
 });
 
 describe('withEveryone', () => {
@@ -222,6 +237,11 @@ describe('withEveryone', () => {
     const people = withEveryone([AMINA], DATA);
     expect(people.map((p) => p.uid).sort()).toEqual(['amina', 'omar', 'sara']);
     expect(people.find((p) => p.uid === 'omar')).toMatchObject({ name: 'Removed account omar', active: false });
+  });
+  it('tells apart removed accounts whose ids share a prefix', () => {
+    const data: ReportWeeks = { ...DATA, hours: [['abcdef1', '2026-11-01', 'teach', 60], ['abcdef2', '2026-11-01', 'teach', 60]], sheets: [] };
+    const people = withEveryone([], data);
+    expect(people.map((p) => p.name)).toEqual(['Removed account abcdef1', 'Removed account abcdef2']);
   });
 });
 
@@ -296,6 +316,27 @@ describe('payroll', () => {
     );
     expect(readiness(payroll(done, PEOPLE, '2026-11', TODAY))).toMatchObject({ tone: 'ready', headline: 'Ready for payroll' });
   });
+
+  it('does not say every timesheet is approved when inactive people have unapproved hours', () => {
+    const data: ReportWeeks = {
+      ...DATA,
+      hours: [['amina', '2026-11-01', 'teach', 120], ['gone', '2026-11-08', 'teach', 60]],
+      sheets: [approved('amina', '2026-11-01')],
+    };
+    const idx = indexReport(data, ELIGIBLE);
+    const p = payroll(idx, [AMINA, GONE], '2026-11', TODAY);
+    expect(p.open).toEqual([]);
+    expect(p.pending).toBe(60);
+    const r = readiness(p);
+    expect(r.headline).toBe('Ready for payroll');
+    expect(r.subline).not.toMatch(/Every timesheet in November is approved/);
+    expect(r.subline).toMatch(/not approved are left out/);
+
+    const onlyPending = payroll(indexReport({ ...data, hours: [['gone', '2026-11-08', 'teach', 60]], sheets: [] }, ELIGIBLE), [GONE], '2026-11', TODAY);
+    const r2 = readiness(onlyPending);
+    expect(r2.subline).not.toMatch(/Nobody logged hours/);
+    expect(r2.headline).toBe('Nothing approved for payroll yet');
+  });
 });
 
 describe('summarize', () => {
@@ -317,6 +358,15 @@ describe('summarize', () => {
   it('averages only the full seven-day weeks', () => {
     // Nov 29–30 has two days; it does not drag the average down.
     expect(summarize(index, PEOPLE, weeks, null).fullWeekAverage).toBe((840 + 420 + 480 + 480) / 4);
+  });
+  it('counts hours in a week future to the viewer as pending, not dropping them', () => {
+    const future: ReportWeeks = { ...DATA, hours: [['omar', '2026-12-20', 'teach', 120]], sheets: [] };
+    const idx = indexReport(future, ELIGIBLE);
+    const weeks = weeksOfMonths('2026-12', '2026-12', TODAY);
+    const s = summarize(idx, [OMAR], weeks, null);
+    expect(s.people.map((x) => [x.person.uid, x.approved, x.pending])).toEqual([['omar', 0, 120]]);
+    expect(s.approved).toBe(0);
+    expect(s.pending).toBe(120);
   });
   it('narrows to one activity', () => {
     const s = summarize(index, PEOPLE, weeks, 'events');

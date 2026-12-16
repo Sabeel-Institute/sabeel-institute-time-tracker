@@ -27,27 +27,36 @@ import { captureError } from './sentry';
 // Every screen shows the latest live-data error via useListenerError (the
 // Screen component renders it); a later success from the same source clears it.
 const errorWatchers = new Set<(msg: string | null) => void>();
-let lastListenerError: string | null = null;
+const listenerErrors = new Map<symbol, string>();
 
-function reportListenerError(label: string, e: { code?: string; message: string }) {
-  lastListenerError = `Live data error (${label}): ${e.code ?? e.message}`;
-  errorWatchers.forEach((w) => w(lastListenerError));
+function currentListenerError(): string | null {
+  let latest: string | null = null;
+  for (const message of listenerErrors.values()) latest = message;
+  return latest;
+}
+
+function notifyErrorWatchers() {
+  const message = currentListenerError();
+  errorWatchers.forEach((w) => w(message));
+}
+
+function reportListenerError(id: symbol, label: string, e: { code?: string; message: string }) {
+  listenerErrors.delete(id);
+  listenerErrors.set(id, `Live data error (${label}): ${e.code ?? e.message}`);
+  notifyErrorWatchers();
   console.warn(`${label} listener`, e.code ?? e.message);
   // Off-device visibility: the 2026-07-16 index incident sat invisible in a
   // phone console for a day; with Sentry wired it is one dashboard event.
   captureError(e, { source: label });
 }
 
-function reportListenerSuccess(label: string) {
-  if (lastListenerError?.includes(`(${label})`)) {
-    lastListenerError = null;
-    errorWatchers.forEach((w) => w(null));
-  }
+function reportListenerSuccess(id: symbol) {
+  if (listenerErrors.delete(id)) notifyErrorWatchers();
 }
 
 /** Latest live-listener failure, app-wide; null when healthy. */
 export function useListenerError(): string | null {
-  const [err, setErr] = useState(lastListenerError);
+  const [err, setErr] = useState(currentListenerError);
   useEffect(() => {
     errorWatchers.add(setErr);
     return () => {
@@ -122,21 +131,26 @@ export function useLiveQuery<T>(
   useEffect(() => {
     const q = make();
     if (!q) return;
+    const id = Symbol(label);
     let confirmed = !waitForServer;
-    return onSnapshot(
+    const unsub = onSnapshot(
       q,
       { includeMetadataChanges: waitForServer || includeMetadataChanges },
       (snap) => {
         confirmed ||= !snap.metadata.fromCache;
         if (!confirmed) return;
         setValue(map(snap));
-        reportListenerSuccess(label);
+        reportListenerSuccess(id);
       },
       (e) => {
         setValue(empty);
-        reportListenerError(label, e);
+        reportListenerError(id, label, e);
       },
     );
+    return () => {
+      reportListenerSuccess(id);
+      unsub();
+    };
     // deps are the caller's subscription inputs; make/map/empty are per-render
     // closures over exactly those inputs. This hook's contract IS a
     // caller-supplied dep list, so the rule cannot check it here; obeying it
@@ -160,21 +174,26 @@ export function useLiveDoc<T>(
   useEffect(() => {
     const ref = make();
     if (!ref) return;
+    const id = Symbol(label);
     let confirmed = !waitForServer;
-    return onSnapshot(
+    const unsub = onSnapshot(
       ref,
       { includeMetadataChanges: waitForServer },
       (snap) => {
         confirmed ||= !snap.metadata.fromCache;
         if (!confirmed) return;
         setValue(map(snap));
-        reportListenerSuccess(label);
+        reportListenerSuccess(id);
       },
       (e) => {
         setValue(empty);
-        reportListenerError(label, e);
+        reportListenerError(id, label, e);
       },
     );
+    return () => {
+      reportListenerSuccess(id);
+      unsub();
+    };
     // As in useLiveQuery: the caller's deps, which the rule checks at the call.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, subscriptionInputs);

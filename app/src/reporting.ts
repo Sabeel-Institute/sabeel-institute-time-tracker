@@ -9,7 +9,8 @@ import {
   type ReportWeeks,
   type ReportWeeksRequest,
 } from '@sabeel/shared';
-import { functions } from './firebase';
+import { auth, functions } from './firebase';
+import { callableErrorMessage } from './serverErrors';
 import type { UserRow } from './users';
 import { useEligibleApprovers } from './waiting';
 
@@ -18,11 +19,16 @@ const reportWeeksFn = httpsCallable<ReportWeeksRequest, ReportWeeks>(functions, 
 
 /** Every entry in the filter, one line each: the only file the server builds. It is named here, like the others. */
 export async function fetchCsv(filter: ReportFilter): Promise<string> {
-  return (await exportCsvFn(filter)).data.csv;
+  try {
+    return (await exportCsvFn(filter)).data.csv;
+  } catch (e) {
+    throw new Error(callableErrorMessage(e));
+  }
 }
 
 // The last answer for each request, shown at once when Reports asks again
-// (back from a timesheet, the other tab) while the fresh one is fetched.
+// (back from a timesheet, the other tab) while the fresh one is fetched. Keyed
+// by viewer too, so a shared browser cannot show one account's report to the next.
 const lastAnswer = new Map<string, ReportWeeks>();
 
 /**
@@ -33,8 +39,11 @@ const lastAnswer = new Map<string, ReportWeeks>();
 export function useReportWeeks(request: ReportWeeksRequest | null): {
   data: ReportWeeks | undefined;
   error: string | null;
+  retry: () => void;
 } {
-  const key = request ? `${request.fromKey}|${request.toKey}|${request.uid ?? ''}` : null;
+  const requestKey = request ? `${request.fromKey}|${request.toKey}|${request.uid ?? ''}` : null;
+  const viewer = auth.currentUser?.uid ?? '';
+  const key = requestKey ? `${viewer}|${requestKey}` : null;
   const [answer, setAnswer] = useState<{ key: string; data: ReportWeeks } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Each return to the screen; its first showing is the mount's own fetch.
@@ -48,25 +57,28 @@ export function useReportWeeks(request: ReportWeeksRequest | null): {
   );
 
   useEffect(() => {
-    if (!key) return;
-    const [fromKey, toKey, uid] = key.split('|');
+    if (!key || !requestKey) return;
+    const [fromKey, toKey, uid] = requestKey.split('|');
     let live = true;
     setError(null);
     reportWeeksFn({ fromKey, toKey, ...(uid ? { uid } : {}) })
       .then((res) => {
+        // A superseded response must not overwrite a newer cache entry.
+        if (!live) return;
         lastAnswer.set(key, res.data);
-        if (live) setAnswer({ key, data: res.data });
+        setAnswer({ key, data: res.data });
       })
       .catch((e: unknown) => {
-        if (live) setError((e as Error).message);
+        if (live) setError(callableErrorMessage(e));
       });
     return () => {
       live = false;
     };
-  }, [key, visits]);
+  }, [key, requestKey, visits]);
 
   const data = answer?.key === key ? answer.data : key ? lastAnswer.get(key) : undefined;
-  return { data, error };
+  const retry = useCallback(() => setVisits((n) => n + 1), []);
+  return { data, error, retry };
 }
 
 /** People as Reports lists them, from the live user list. */

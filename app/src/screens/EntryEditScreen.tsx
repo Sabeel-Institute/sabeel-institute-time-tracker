@@ -16,7 +16,7 @@ import { useActivities } from '../activities';
 import { useEntry, updateEntry, deleteEntry, explainEntryWriteError, ENTRY_CHANGED, type TimeEntry } from '../entries';
 import { confirmAction } from '../confirm';
 import { EntryForm } from '../components/EntryForm';
-import { Button, ErrorText, Notice, Screen } from '../components/ui';
+import { Button, ErrorText, Notice, Screen, Spinner } from '../components/ui';
 import { getTheme, spacing } from '../theme';
 
 const t = getTheme();
@@ -24,7 +24,7 @@ const t = getTheme();
 export function EntryEditScreen({ entryId, editorUid }: { entryId: string; editorUid: string }) {
   const nav = useNavigation();
   const latest = useEntry(entryId);
-  const activities = useActivities({ includeArchived: false });
+  const allActivities = useActivities({ includeArchived: true });
 
   const [activityId, setActivityId] = useState<string | null>(null);
   const [dateKey, setDateKey] = useState('');
@@ -53,11 +53,17 @@ export function EntryEditScreen({ entryId, editorUid }: { entryId: string; edito
     if (latest?.id === entryId && entry?.id !== entryId) load(latest);
   }, [entry?.id, entryId, latest]);
 
-  if (!entry || entry.id !== entryId) return <Screen width="read">{null}</Screen>;
-  if (!latest) return <Screen width="read"><Notice tone="info">This entry is no longer available.</Notice></Screen>;
+  if (latest === undefined) return <Screen width="read"><Spinner label="Loading entry…" /></Screen>;
+  if (latest === null) return <Screen width="read"><Notice tone="info">This entry is no longer available.</Notice></Screen>;
+  if (latest.end === null) {
+    return <Screen width="read"><Notice tone="info">This timer is still running. Clock out before editing it.</Notice></Screen>;
+  }
+  if (!entry || entry.id !== entryId) return <Screen width="read"><Spinner label="Loading entry…" /></Screen>;
 
   const stale = timeEntryRevision(latest) !== timeEntryRevision(entry);
   const timeZone = entryDisplayTimeZone(entry.timeZone);
+  const activities = allActivities?.filter((a) => a.status === 'active' || a.id === entry.activityId);
+  const todayKey = dayKeyFor(Date.now(), timeZone);
   // A phone's timezone data can lag behind (a newer zone name an older Android
   // or iOS does not know), so "unavailable" there may mean "valid elsewhere":
   // saving would replace a real zone with UTC and move the entry's day. Only
@@ -71,7 +77,8 @@ export function EntryEditScreen({ entryId, editorUid }: { entryId: string; edito
       ? editedEntryTimes({ ...entry, dayKey: originalDay, timeZone, end: entry.end }, { dateKey, from, to })
       : null;
   const activity = activities?.find((a) => a.id === activityId) ?? null;
-  const valid = times !== null && entryTimesValid(times);
+  const futureDay = dateKey > todayKey;
+  const valid = times !== null && entryTimesValid(times) && !futureDay;
   const endKey = times ? dayKeyFor(times.end, timeZone) : null;
 
   const save = async () => {
@@ -155,7 +162,9 @@ export function EntryEditScreen({ entryId, editorUid }: { entryId: string; edito
       ) : null}
 
       <Button label="Save changes" onPress={save} disabled={!valid || stale || saving || zoneLocked} />
-      {!valid ? (
+      {futureDay ? (
+        <Text style={styles.hint}>Choose today or an earlier day.</Text>
+      ) : !valid ? (
         <Text style={styles.hint}>The end has to be after the start, and at most 24 hours later.</Text>
       ) : null}
       <ErrorText error={error} />
