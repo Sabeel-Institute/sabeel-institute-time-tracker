@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, beforeAll, afterAll, beforeEach, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   initializeTestEnvironment,
@@ -226,6 +226,14 @@ describe('firestore.rules — notification prefs & push tokens', () => {
     const me = doc(alice().firestore(), 'users/alice');
     await assertSucceeds(updateDoc(me, { notifPrefs: { reminder: false } }));
     await assertSucceeds(updateDoc(me, { timeZone: 'Asia/Singapore' }));
+  });
+
+  it('self merge-updates one notifPref key without requiring the whole map', async () => {
+    const me = doc(alice().firestore(), 'users/alice');
+    await assertSucceeds(updateDoc(me, { notifPrefs: { rejected: false } }));
+    await assertSucceeds(setDoc(me, { notifPrefs: { reminder: false } }, { merge: true }));
+    const saved = (await getDoc(doc(alice().firestore(), 'users/alice'))).data();
+    expect(saved?.notifPrefs).toEqual({ rejected: false, reminder: false });
   });
 
   it('cannot write lastReminderDayKey (server-only) or others’ prefs', async () => {
