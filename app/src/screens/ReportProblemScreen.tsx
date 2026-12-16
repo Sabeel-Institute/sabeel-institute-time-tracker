@@ -29,19 +29,23 @@ const LABEL = 'What or who are you reporting, and what is wrong?';
  * sent (problemReport.ts).
  */
 export function ReportProblemScreen({ uid }: { uid: string }) {
-  const [text, setText] = useState(() => readReportDraft(uid));
+  const [initial] = useState(() => readReportDraft(uid));
+  const [text, setText] = useState(initial.text);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Button's busy flag is state, a render late; a same-frame second tap would
   // otherwise send the report twice.
   const sending = useRef(false);
   const currentText = useRef(text);
-  const attempt = useRef<{ text: string; id: string } | null>(null);
+  const attempt = useRef<{ text: string; id: string } | null>(
+    initial.requestId ? { text: initial.text, id: initial.requestId } : null,
+  );
 
   const edit = (value: string) => {
     currentText.current = value;
     setText(value);
-    keepReportDraft(uid, value);
+    if (attempt.current && attempt.current.text !== value) attempt.current = null;
+    keepReportDraft(uid, value, attempt.current?.id);
     setNotice(null);
   };
 
@@ -53,6 +57,9 @@ export function ReportProblemScreen({ uid }: { uid: string }) {
     setNotice(null);
     const requestId = attempt.current?.text === sent ? attempt.current.id : newReportRequestId();
     attempt.current = { text: sent, id: requestId };
+    // Keep the id with the draft across Back/remount so a retry after a lost
+    // response or pending result uses the same idempotency key.
+    keepReportDraft(uid, sent, requestId);
     try {
       const mail = await sendProblemReport(sent, requestId);
       if (mail === 'pending') {

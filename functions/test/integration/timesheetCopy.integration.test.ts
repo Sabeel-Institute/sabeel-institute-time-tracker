@@ -87,6 +87,20 @@ describe('copy previous week', () => {
     expect(data.durationMinutes).toBe(420);
   });
 
+  it('skips a copy that would span more than 24 hours across fall-back DST', async () => {
+    const tz = 'America/Chicago';
+    await entries().doc('fall-back-over-24h').set({
+      ...original,
+      timeZone: tz,
+      dayKey: '2026-10-25',
+      periodKey: '2026-10-25',
+      start: Date.parse('2026-10-25T05:00:00Z'), // Oct 25 00:00 CDT
+      end: Date.parse('2026-10-26T05:00:00Z'), // Oct 26 00:00 CDT (24h)
+      durationMinutes: 1440,
+    });
+    expect(await copyPreviousWeek(uid, '2026-11-01')).toEqual({ copied: 0, skipped: 1 });
+  });
+
   it('refuses an oversized week with a clear error instead of exceeding the transaction limit', async () => {
     const batch = getFirestore().batch();
     for (let i = 0; i < 401; i++) {

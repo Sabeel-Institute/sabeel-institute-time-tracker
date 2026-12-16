@@ -79,6 +79,10 @@ export async function copyPreviousWeek(uid: string, periodKey: unknown) {
         skipped++;
         continue;
       }
+      if (!entryTimesValid({ start, end })) {
+        skipped++;
+        continue;
+      }
       const spanMinutes = entryMinutes(start, end);
       const durationMinutes = Math.min(recordedMinutes, spanMinutes);
       if (durationMinutes < 1 || durationMinutes > MAX_ENTRY_HOURS * 60) {

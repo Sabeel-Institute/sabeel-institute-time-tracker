@@ -171,6 +171,24 @@ describe('one service failing', () => {
     await expect(mixed.send([android('a'), ios('i1', 'production')], NOTIF)).resolves.toEqual({ stale: [], sent: 1 });
     expect(mixed.reportError).toHaveBeenCalledTimes(1);
   });
+
+  it('preserves dead tokens returned alongside an all-failed APNs result', async () => {
+    const m = await live({
+      apple: () => ({
+        delivered: [],
+        dead: ['i-old'],
+        failed: [{ token: 'i-new', reason: 'BadTopic' }],
+      }),
+    });
+    let error: (Error & { stale?: string[] }) | null = null;
+    try {
+      await m.send([ios('i-old', 'production'), ios('i-new', 'production')], NOTIF);
+    } catch (e) {
+      error = e as Error & { stale?: string[] };
+    }
+    expect(error).not.toBeNull();
+    expect(error?.stale).toEqual(['i-old']);
+  });
 });
 
 describe('what is pruned', () => {

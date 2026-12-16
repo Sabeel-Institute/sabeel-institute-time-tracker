@@ -85,7 +85,11 @@ async function sendToApple(devices: Extract<PushTokenDoc, { platform: 'ios' }>[]
   // Reasons only: a token is an address, and the log has no use for one.
   for (const f of out.failed) console.warn(`apns: not delivered (${f.reason})`);
   if (out.failed.length > 0 && out.delivered.length === 0) {
-    throw new Error(`APNs rejected every device (${out.failed[0]?.reason ?? 'unknown'})`);
+    const error = new Error(`APNs rejected every device (${out.failed[0]?.reason ?? 'unknown'})`) as Error & {
+      stale?: string[];
+    };
+    error.stale = out.dead;
+    throw error;
   }
   return { stale: out.dead, sent: out.delivered.length };
 }
@@ -104,10 +108,23 @@ const deviceSender: Sender = async (devices, notif) => {
   const settled = await Promise.allSettled([sendToFcm(google, notif), sendToApple(apple, notif)]);
   const outcomes = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   const failures = settled.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
+  const stale = [
+    ...new Set([
+      ...outcomes.flatMap((o) => o.stale),
+      ...failures.flatMap((f) => ((f as { stale?: string[] } | null)?.stale ?? [])),
+    ]),
+  ];
   const sent = outcomes.reduce((n, o) => n + o.sent, 0);
-  if (failures.length > 0 && sent === 0) throw failures[0];
+  if (failures.length > 0 && sent === 0) {
+    const first = failures[0];
+    const error = first instanceof Error ? first : new Error(String(first));
+    (error as Error & { stale?: string[] }).stale = [
+      ...new Set([...((error as Error & { stale?: string[] }).stale ?? []), ...stale]),
+    ];
+    throw error;
+  }
   for (const e of failures) await reportError(e);
-  return { stale: outcomes.flatMap((o) => o.stale), sent };
+  return { stale, sent };
 };
 
 /**

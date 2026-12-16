@@ -60,12 +60,13 @@ export function explainReportError(e: unknown): string {
  * this session only, and only for the account that wrote it, so the next
  * person signing in on a shared device starts with an empty field.
  */
-let draft: { uid: string; text: string } | null = null;
+let draft: { uid: string; text: string; requestId?: string } | null = null;
 
-export function readReportDraft(uid: string): string {
-  return draft?.uid === uid ? draft.text : '';
+export function readReportDraft(uid: string): { text: string; requestId?: string } {
+  if (draft?.uid !== uid) return { text: '' };
+  return { text: draft.text, ...(draft.requestId ? { requestId: draft.requestId } : {}) };
 }
 
-export function keepReportDraft(uid: string, text: string): void {
-  draft = text ? { uid, text } : null;
+export function keepReportDraft(uid: string, text: string, requestId?: string): void {
+  draft = text ? { uid, text, ...(requestId ? { requestId } : {}) } : null;
 }

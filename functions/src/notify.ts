@@ -28,7 +28,15 @@ export async function sendToUser(uid: string, notif: Notif): Promise<void> {
   const snap = await getFirestore().collection('users').doc(uid).collection('pushTokens').get();
   if (snap.empty) return;
   const devices = snap.docs.map((d) => ({ ...(d.data() as PushTokenDoc), token: d.id }));
-  const { stale } = await send(devices, notif);
+  let stale: string[];
+  try {
+    ({ stale } = await send(devices, notif));
+  } catch (e) {
+    stale = (e as { stale?: string[] }).stale ?? [];
+    const dead = new Set(stale);
+    await Promise.all(snap.docs.filter((d) => dead.has(d.id)).map((d) => d.ref.delete()));
+    throw e;
+  }
   const dead = new Set(stale);
   await Promise.all(snap.docs.filter((d) => dead.has(d.id)).map((d) => d.ref.delete()));
 }

@@ -98,11 +98,13 @@ describe('epochFor — wall time in a timezone back to an instant', () => {
     expect(timeOfDayFor(berlin, 'Europe/Berlin')).toBe('03:30');
   });
 
-  it('picks the preferred side of a repeated fall-back time', () => {
+  it('picks the preferred side of a repeated fall-back time, even with seconds in the reference', () => {
     const first = Date.parse('2026-11-01T06:30:00Z'); // 01:30 CDT
     const second = Date.parse('2026-11-01T07:30:00Z'); // 01:30 CST
     expect(epochFor('2026-11-01', '01:30', 'America/Chicago')).toBe(first);
     expect(epochFor('2026-11-01', '01:30', 'America/Chicago', second)).toBe(second);
+    expect(epochFor('2026-11-01', '01:30', 'America/Chicago', second + 45000)).toBe(second);
+    expect(epochFor('2026-11-01', '01:30', 'America/Chicago', first + 45000)).toBe(first);
   });
 
   it('formats midnight as 00:xx, not 24:xx', () => {
