@@ -1,9 +1,13 @@
 # iOS — building and checking the iPhone app
 
 The app is one Expo codebase on three surfaces: web, Android and iOS. Linux
-builds web and Android; **iOS builds only on a Mac**, with Xcode. The project
-has no Mac of its own: GitHub's macOS runners do every iOS build and run the
-simulator flows, and the local sections below are for a Mac when one is used.
+builds web and Android, and runs the iPhone **debug** app on an x86Sim simulator
+(`docs/DEV-TOOLING.md`, "The iPhone app on Linux"; ci-tools' README, "An iPhone
+on Linux" and "This machine"). Signed release builds need Xcode on a Mac:
+**`sabeel-ci build-ios` is macOS-only**, and the project has no Mac of its own,
+so GitHub's macOS runners build, sign and upload every release and run the
+simulator flows. The Mac simulator loop below is for a Mac when one is used; on
+Linux use `scripts/dev.sh ios` and `sabeel-ci iphone-linux` (below).
 
 | | |
 |---|---|
@@ -91,11 +95,31 @@ of these values.
 
 ## The simulator loop
 
+### On Linux (x86Sim)
+
+The debug build also runs on this machine's x86Sim phone, `sabeel`, without a
+Mac. `docs/DEV-TOOLING.md`, "The iPhone app on Linux", and ci-tools' README,
+"An iPhone on Linux" and "This machine", hold the install, timings and rules:
+
+```sh
+scripts/dev.sh ios                        # doctor, emulators + seed + Metro
+npx sabeel-ci iphone-linux start          # the phone
+npx sabeel-ci iphone-linux app            # HEAD's debug app from Native, or:
+npx sabeel-ci iphone-linux build          # build it here (native-build ios)
+x86sim --phone sabeel launch com.sabeelinstitute.timetracker
+npx sabeel-ci iphone-linux tap "Dev: sign in"
+```
+
+The app reaches the emulators at `127.0.0.1`. Only a native change needs
+`iphone-linux build`; JavaScript comes from Metro.
+
+### On a Mac
+
 On a Mac, a debug build on the simulator, against this checkout's emulators.
 
 ```mermaid
 flowchart LR
-  subgraph mac["Mac host processes"]
+  subgraph host["Host processes (Mac or Linux)"]
     EMU["Firebase emulators<br/>61000-61099"]
     METRO["Metro :8091<br/>EXPO_PUBLIC_USE_EMULATORS=1"]
   end
@@ -148,8 +172,11 @@ xcrun simctl terminate $U com.sabeelinstitute.timetracker; xcrun simctl launch $
 
 ### Driving it
 
-`~/.claude/skills/expo-firebase-stack/tools/sim-ui.py` (idb): `shot`, `tapxy`
-in points (screenshot pixels / 3), `swipe`, `text`. `idb ui describe-all`
+On Linux, drive the x86Sim phone with `npx sabeel-ci iphone-linux tap` and
+`x86sim --phone sabeel snapshot|screenshot|logs` (ci-tools' README, "An iPhone
+on Linux"). On a Mac, `~/.claude/skills/expo-firebase-stack/tools/sim-ui.py`
+(idb): `shot`, `tapxy` in points (screenshot pixels / 3), `swipe`, `text`.
+`idb ui describe-all`
 can return one empty element for the app (seen on a Mac reached over ssh), and
 then every step is driven by coordinates read off the previous screenshot. `text` drops keystrokes on long
 strings; type short ones and check the screenshot. Tap a field before typing:
@@ -190,6 +217,11 @@ keys with nothing focused go to React Native's dev shortcuts.
   The foreground banner's tap does work, and is how the route was checked.
 
 ## Push on the simulator
+
+On Linux, the x86Sim debug build is unsigned and has no `aps-environment`
+entitlement: use `x86sim --phone sabeel push` to test the app's notification
+route, not Apple's sandbox (`docs/DEV-TOOLING.md`, "The iPhone app on Linux").
+On a Mac simulator the real sandbox round trip below works:
 
 An iPhone registers Apple's own device token, and the functions send it to
 Apple directly (`functions/src/apns.ts`); FCM is for Android and browsers only.
