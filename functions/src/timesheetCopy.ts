@@ -57,21 +57,34 @@ export async function copyPreviousWeek(uid: string, periodKey: unknown) {
         skipped++;
         continue;
       }
-      const durationMinutes = entry.durationMinutes ?? entryMinutes(entry.start, entry.end);
+      const recordedMinutes = entry.durationMinutes ?? entryMinutes(entry.start, entry.end);
       // Last week is usually approved and closed to its owner, so a legacy row
       // the rules would refuse to copy is skipped and counted, never fatal.
       if (!entryTimesValid(entry) || entryDisplayTimeZone(entry.timeZone) !== entry.timeZone
-          || !Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > MAX_ENTRY_HOURS * 60
-          || durationMinutes > (entry.end - entry.start) / 60000 + 1) {
+          || !Number.isInteger(recordedMinutes) || recordedMinutes < 1 || recordedMinutes > MAX_ENTRY_HOURS * 60
+          || recordedMinutes > (entry.end - entry.start) / 60000 + 1) {
         skipped++;
         continue;
       }
-      const start = epochFor(dayKey, timeOfDayFor(entry.start, entry.timeZone), entry.timeZone);
+      const start = epochFor(dayKey, timeOfDayFor(entry.start, entry.timeZone), entry.timeZone, entry.start);
       if (dayKeyFor(start, entry.timeZone) !== dayKey) {
         skipped++;
         continue;
       }
-      const end = start + entry.end - entry.start;
+      // Keep the same wall-clock times even across a DST change: rebuild the
+      // end from its wall clock rather than adding elapsed milliseconds.
+      const endDayKey = addDays(dayKeyFor(entry.end, entry.timeZone), 7);
+      const end = epochFor(endDayKey, timeOfDayFor(entry.end, entry.timeZone), entry.timeZone, entry.end);
+      if (!Number.isFinite(end) || end <= start) {
+        skipped++;
+        continue;
+      }
+      const spanMinutes = entryMinutes(start, end);
+      const durationMinutes = Math.min(recordedMinutes, spanMinutes);
+      if (durationMinutes < 1 || durationMinutes > MAX_ENTRY_HOURS * 60) {
+        skipped++;
+        continue;
+      }
       copies.push({
         uid, start, end, dayKey, periodKey,
         activityId: entry.activityId, activityName: entry.activityName,

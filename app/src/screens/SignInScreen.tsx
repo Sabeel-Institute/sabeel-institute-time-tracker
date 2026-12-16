@@ -5,7 +5,7 @@ import { PRIVACY_URL } from '@sabeel/shared';
 import { signInWithGoogle, REAL_GOOGLE_AVAILABLE } from '../auth/google';
 import { devSignInAsGoogle } from '../auth/devSignIn';
 import { signInWithEmail } from '../auth/email';
-import { takeRedirectSignInError } from '../auth/redirectError';
+import { subscribeRedirectSignInError } from '../auth/redirectError';
 import { signInMessage } from '../auth/signInMessage';
 import { USE_EMULATORS } from '../env';
 import { Button, ErrorText, TextButton, TextLink } from '../components/ui';
@@ -45,13 +45,14 @@ export function SignInScreen() {
     setError(text);
   };
 
-  // A failed web redirect sign-in settles before this screen mounts; show it.
-  useEffect(() => {
-    const e = takeRedirectSignInError();
-    if (e === null) return;
-    const { text } = signInMessage(e);
-    setError(text);
-  }, []);
+  // A failed web redirect sign-in can settle before or after this screen mounts.
+  useEffect(
+    () => subscribeRedirectSignInError((e) => {
+      const { text } = signInMessage(e);
+      setError(text);
+    }),
+    [],
+  );
 
   const google = async () => {
     setError(null);

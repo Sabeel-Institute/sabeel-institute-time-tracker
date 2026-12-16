@@ -141,6 +141,7 @@ export function PayrollTab({
         nextLabel="Next month"
       />
       <ErrorText error={error} />
+      {error && model ? <Button label="Try again" onPress={onRetry} /> : null}
       {!model ? (
         error && !data ? (
           <Button label="Try again" onPress={onRetry} />

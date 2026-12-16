@@ -11,7 +11,13 @@ import {
   REPORTS_PER_HOUR,
   type ReportDoc,
 } from '@sabeel/shared';
-import { gmailMailer, submitProblemReport, TOO_MANY_REPORTS, type ReportMailer } from '../../src/reportProblem';
+import {
+  gmailMailer,
+  PENDING_STALE_MS,
+  submitProblemReport,
+  TOO_MANY_REPORTS,
+  type ReportMailer,
+} from '../../src/reportProblem';
 import { closeFakeGoogles, fakeGoogle } from '../fakeGoogle';
 
 /**
@@ -177,6 +183,37 @@ describe('an active account’s report', () => {
     expect(second).toEqual(first);
     expect(await stored(uid)).toHaveLength(1);
     expect(sent).toHaveLength(1);
+  });
+
+  it('keeps a fresh pending retry pending and re-claims a stale one to finish delivery', async () => {
+    const uid = freshUid('pending');
+    const email = `${uid}@oursabeel.com`;
+    await profile(uid, 'Pending Test', email);
+    const key = 'pending-key-12345';
+    const id = `${uid}_${key}`;
+    const { sent, mailer } = recorder();
+    const docRef = getFirestore().collection(COLLECTIONS.reports).doc(id);
+    await docRef.set({
+      app: APP_NAME,
+      uid,
+      displayName: 'Pending Test',
+      email,
+      role: 'member',
+      text: TEXT,
+      createdAt: Date.now(),
+      mail: { status: 'pending', startedAt: Date.now() },
+    });
+    await expect(
+      submitProblemReport(caller(uid, email, ACTIVE, { text: TEXT, requestId: key }), mailer),
+    ).resolves.toEqual({ id, mail: 'pending' });
+    expect(sent).toHaveLength(0);
+
+    await docRef.update({ mail: { status: 'pending', startedAt: Date.now() - PENDING_STALE_MS - 1000 } });
+    await expect(
+      submitProblemReport(caller(uid, email, ACTIVE, { text: TEXT, requestId: key }), mailer),
+    ).resolves.toEqual({ id, mail: 'sent' });
+    expect(sent).toHaveLength(1);
+    expect((await docRef.get()).data()?.mail).toMatchObject({ status: 'sent' });
   });
 
   it('refuses a malformed request id', async () => {

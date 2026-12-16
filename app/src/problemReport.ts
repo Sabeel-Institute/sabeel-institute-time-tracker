@@ -34,6 +34,8 @@ export function newReportRequestId(): string {
 export const SENT_MESSAGE = 'Sent. An administrator will reply by email within a day.';
 export const KEPT_NOT_EMAILED =
   'Your report was saved but the email did not go out; it will be looked at.';
+export const STILL_SENDING =
+  'Your report is still being sent. Wait a moment and try again.';
 
 /**
  * A failed send, in a sentence. The server's refusals already are one

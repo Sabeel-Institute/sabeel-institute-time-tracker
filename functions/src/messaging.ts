@@ -84,6 +84,9 @@ async function sendToApple(devices: Extract<PushTokenDoc, { platform: 'ios' }>[]
   );
   // Reasons only: a token is an address, and the log has no use for one.
   for (const f of out.failed) console.warn(`apns: not delivered (${f.reason})`);
+  if (out.failed.length > 0 && out.delivered.length === 0) {
+    throw new Error(`APNs rejected every device (${out.failed[0]?.reason ?? 'unknown'})`);
+  }
   return { stale: out.dead, sent: out.delivered.length };
 }
 

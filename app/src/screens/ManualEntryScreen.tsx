@@ -56,6 +56,17 @@ export function ManualEntryScreen({
   const [to, setTo] = useState('17:00');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [targetTimedOut, setTargetTimedOut] = useState(false);
+
+  // A listener error leaves useUser undefined forever; do not spin indefinitely.
+  useEffect(() => {
+    if (!waitingForTarget) {
+      setTargetTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => setTargetTimedOut(true), 8000);
+    return () => clearTimeout(timer);
+  }, [waitingForTarget]);
 
   // The target's timezone may arrive after the first render; move an untouched
   // date to that person's today once it does.
@@ -82,7 +93,16 @@ export function ManualEntryScreen({
   if (waitingForTarget) {
     return (
       <Screen width="read">
-        <Spinner label="Loading their time zone…" />
+        {targetTimedOut ? (
+          <>
+            <Notice tone="error">
+              Could not load their profile. Check your connection and go back to try again.
+            </Notice>
+            <Button label="Go back" kind="secondary" onPress={() => nav.goBack()} />
+          </>
+        ) : (
+          <Spinner label="Loading their time zone…" />
+        )}
       </Screen>
     );
   }

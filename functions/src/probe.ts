@@ -82,6 +82,10 @@ export const probeQueries = onRequest(async (req, res) => {
     'users or(role==manager, admin==true) (approver choices)': db
       .collection('users')
       .where(Filter.or(Filter.where('role', '==', 'manager'), Filter.where('admin', '==', true))),
+    'activities status==active, orderBy name (activity picker)': db
+      .collection('activities')
+      .where('status', '==', 'active')
+      .orderBy('name'),
   };
   const lines: string[] = [];
   for (const [label, q] of Object.entries(shapes)) {

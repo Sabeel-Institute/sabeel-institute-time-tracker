@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { EMULATOR_PROJECT_ID, type TimeEntryDoc } from '@sabeel/shared';
+import { EMULATOR_PROJECT_ID, timeOfDayFor, type TimeEntryDoc } from '@sabeel/shared';
 import { copyPreviousWeek } from '../../src/timesheetCopy';
 
 const previous = '2026-07-12';
@@ -65,6 +65,26 @@ describe('copy previous week', () => {
     await entries().doc('manual').set({ ...original, periodKey: target, dayKey: '2026-07-20', note: 'New manual entry' });
     await expect(copyPreviousWeek(uid, target)).rejects.toMatchObject({ code: 'failed-precondition' });
     expect((await destination()).docs.map((entry) => entry.data().note)).toEqual(['New manual entry']);
+  });
+
+  it('keeps wall-clock end times when copying across a DST change', async () => {
+    const tz = 'America/Chicago';
+    await entries().doc('dst-source').set({
+      ...original,
+      timeZone: tz,
+      dayKey: '2026-03-07',
+      periodKey: '2026-03-01',
+      start: Date.parse('2026-03-08T04:00:00Z'), // Mar 7 22:00 CST
+      end: Date.parse('2026-03-08T11:00:00Z'), // Mar 8 06:00 CDT (7h elapsed)
+      durationMinutes: 420,
+    });
+    await copyPreviousWeek(uid, '2026-03-08');
+    const [copied] = (await entries().where('uid', '==', uid).where('periodKey', '==', '2026-03-08').get()).docs;
+    const data = copied.data() as TimeEntryDoc;
+    expect(data.dayKey).toBe('2026-03-14');
+    expect(timeOfDayFor(data.start, tz)).toBe('22:00');
+    expect(timeOfDayFor(data.end as number, tz)).toBe('06:00');
+    expect(data.durationMinutes).toBe(420);
   });
 
   it('refuses an oversized week with a clear error instead of exceeding the transaction limit', async () => {

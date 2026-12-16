@@ -21,7 +21,7 @@ import {
   type ApnsEnvironment,
   type PushTokenDoc,
 } from '@sabeel/shared';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { USE_EMULATORS } from './env';
 import { openNotifRoute } from './notifRouting';
 import { captureError } from './sentry';
@@ -261,6 +261,7 @@ async function handleDeviceToken(token: string): Promise<void> {
   if (USE_EMULATORS && Platform.OS !== 'ios') return;
   const current = activeRegistration ?? (await readStoredRegistration());
   if (!current || current.token === token) return;
+  if (auth.currentUser?.uid !== current.uid) return;
   const perm = await Notifications.getPermissionsAsync();
   if (!perm.granted) return;
   await fileTokenRow(current.uid, token, current.token);
@@ -328,9 +329,16 @@ export async function unregisterPush(uid: string): Promise<void> {
   const tokens = new Set<string>();
   if (stored?.uid === uid) tokens.add(stored.token);
   if (currentToken) tokens.add(currentToken);
+  let allDeleted = true;
   for (const token of tokens) {
-    await deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token))
-      .catch((e) => captureError(e, { source: 'unregisterPush' }));
+    try {
+      await deleteDoc(doc(db, COLLECTIONS.users, uid, 'pushTokens', token));
+    } catch (e) {
+      allDeleted = false;
+      captureError(e, { source: 'unregisterPush' });
+    }
   }
-  await storeRegistration(null);
+  activeRegistration = null;
+  // Keep the stored registration for a retry if a delete did not land.
+  if (allDeleted) await storeRegistration(null);
 }
