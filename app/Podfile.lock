@@ -13,9 +13,9 @@ PODS:
     - RecaptchaInterop (~> 101.0)
   - EXApplication (57.0.3):
     - ExpoModulesCore
-  - EXConstants (57.0.22):
+  - EXConstants (57.0.25):
     - ExpoModulesCore
-  - Expo (57.0.31):
+  - Expo (57.0.34):
     - ExpoModulesCore
     - ExpoModulesJSI
     - hermes-engine
@@ -48,7 +48,7 @@ PODS:
     - GoogleUtilities/UserDefaults
     - React-Core
     - RecaptchaInterop
-  - ExpoAsset (57.0.20):
+  - ExpoAsset (57.0.22):
     - ExpoModulesCore
   - ExpoDomWebView (57.0.1):
     - ExpoModulesCore
@@ -58,9 +58,9 @@ PODS:
     - ExpoModulesCore
   - ExpoKeepAwake (57.0.2):
     - ExpoModulesCore
-  - ExpoLogBox (57.0.4):
+  - ExpoLogBox (57.0.5):
     - React-Core
-  - ExpoModulesCore (57.0.24):
+  - ExpoModulesCore (57.0.26):
     - ExpoModulesJSI
     - hermes-engine
     - RCTRequired
@@ -87,17 +87,17 @@ PODS:
   - ExpoModulesJSI (57.1.3):
     - React-Core
     - ReactCommon
-  - ExpoModulesWorklets (57.0.24):
+  - ExpoModulesWorklets (57.0.26):
     - ExpoModulesCore
     - ExpoModulesJSI
-  - ExpoModulesWorkletsAdapter (57.0.24):
+  - ExpoModulesWorkletsAdapter (57.0.26):
     - ExpoModulesCore
     - ExpoModulesJSI
     - ExpoModulesWorklets
     - RNWorklets
-  - ExpoNotifications (57.0.24):
+  - ExpoNotifications (57.0.26):
     - ExpoModulesCore
-  - ExpoSharing (57.0.24):
+  - ExpoSharing (57.0.27):
     - ExpoModulesCore
   - ExpoVideo (57.0.5):
     - ExpoModulesCore
@@ -2329,7 +2329,7 @@ PODS:
     - ReactNativeDependencies
     - Sentry/HybridSDK (= 8.58.0)
     - Yoga
-  - RNWorklets (0.10.4):
+  - RNWorklets (0.10.5):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2351,10 +2351,10 @@ PODS:
     - ReactCommon/turbomodule/bridging
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNWorklets/apple (= 0.10.4)
-    - RNWorklets/common (= 0.10.4)
+    - RNWorklets/apple (= 0.10.5)
+    - RNWorklets/common (= 0.10.5)
     - Yoga
-  - RNWorklets/apple (0.10.4):
+  - RNWorklets/apple (0.10.5):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2377,7 +2377,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNWorklets/common (0.10.4):
+  - RNWorklets/common (0.10.5):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
