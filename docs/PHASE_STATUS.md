@@ -23,6 +23,15 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-16 — Web: clocking out of a short session
+
+- **A session under a minute ends when it ended.** It was stretched to a full
+  minute, so clocking straight back in overlapped it, and the week could not be
+  submitted.
+- The test tool `vite` is at 8.4.4, patched.
+
+The website only; the phone apps get this with the next app release.
+
 ### 2026-12-16 — Backend: one account per phone, patched libraries
 
 - A phone or browser is registered for notifications to one account, the last
