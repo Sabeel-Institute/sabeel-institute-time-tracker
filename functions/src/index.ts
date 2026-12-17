@@ -16,6 +16,7 @@ export { copyPreviousTimesheetWeek } from './timesheetCopy';
 export { autoCloseStaleSessions } from './sessions';
 export { healthCheck } from './health';
 export { notifyNewUser, notifyTimesheet, weeklyReminder } from './notify';
+export { onPushTokenWritten } from './pushTokens';
 export { onTimesheetWritten } from './timesheetAudit';
 // Post-deploy index/query verification (token-guarded; see probe.ts).
 export { probeQueries } from './probe';
