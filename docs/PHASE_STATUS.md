@@ -23,6 +23,20 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-16 — Backend: one account per phone, patched libraries
+
+- A phone or browser is registered for notifications to one account, the last
+  to register it (`onPushTokenWritten`). Sign-out waits at most 1.5 s to remove
+  the registration, so on a slow connection the previous account's could stay
+  and its notifications reach the next person.
+- The functions run on the patched `cross-spawn`, `fast-xml-parser` and
+  `websocket-driver` from the lock refresh in #139.
+
+Deploy in order: the `pushTokens.token` index first, and wait for it to finish
+building; then the functions. No app release is needed for either. The clock-out
+fix merged alongside (a session under a minute ends when it ended, so clocking
+straight back in no longer overlaps it) reaches people with the next release.
+
 ### 2026-12-16 — Bug fixes: sessions, reports, rules and resilience — v0.36.1
 
 - Sessions no longer consume a claims stamp before the token refresh succeeds,

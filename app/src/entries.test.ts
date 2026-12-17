@@ -46,12 +46,23 @@ it('says the timer was already stopped when the rules refuse a stale clock-out',
   await expect(clockOut(entry)).rejects.toThrow(SESSION_ALREADY_ENDED);
 });
 
+it('ends a session under a minute when it ended, so the next clock-in does not overlap it', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(11000);
+  try {
+    const batch = recordingBatch(async () => {});
+    await clockOut(entry);
+    expect(batch.set.mock.calls[0][1]).toMatchObject({ end: 11000, durationMinutes: 1, updatedAt: 11000 });
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
 it('clamps a backwards clock correction so clock-out stays writable', async () => {
   vi.spyOn(Date, 'now').mockReturnValue(500);
   try {
     const batch = recordingBatch(async () => {});
     await clockOut(entry);
-    expect(batch.set.mock.calls[0][1]).toMatchObject({ end: 61000, durationMinutes: 1 });
+    expect(batch.set.mock.calls[0][1]).toMatchObject({ end: 1001, durationMinutes: 1, updatedAt: 500 });
   } finally {
     vi.restoreAllMocks();
   }
@@ -62,7 +73,9 @@ it('caps a stale session at the 24-hour rule limit instead of being refused', as
   try {
     const batch = recordingBatch(async () => {});
     await clockOut(entry);
-    expect(batch.set.mock.calls[0][1]).toMatchObject({ end: 1000 + 24 * 60 * 60 * 1000, durationMinutes: 1440 });
+    expect(batch.set.mock.calls[0][1]).toMatchObject({
+      end: 1000 + 24 * 60 * 60 * 1000, durationMinutes: 1440, updatedAt: 1000 + 30 * 60 * 60 * 1000,
+    });
   } finally {
     vi.restoreAllMocks();
   }

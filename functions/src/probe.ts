@@ -78,6 +78,9 @@ export const probeQueries = onRequest(async (req, res) => {
       .collection('reports')
       .where('uid', '==', 'probe')
       .where('createdAt', '>', Date.now() - 60 * 60 * 1000),
+    'pushTokens token==, across accounts (one account per device)': db
+      .collectionGroup('pushTokens')
+      .where('token', '==', 'probe'),
     // No composite index needed (single-field OR); probed for query-shape regression.
     'users or(role==manager, admin==true) (approver choices)': db
       .collection('users')

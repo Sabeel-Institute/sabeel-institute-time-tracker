@@ -92,15 +92,13 @@ export const SESSION_ALREADY_ENDED =
  */
 export async function clockOut(session: TimeEntry): Promise<void> {
   const now = Date.now();
-  // Guard a backwards clock correction and an absurdly long stale session:
-  // rules require end > start and at most 24 hours, and a permission-denied
-  // here used to be misreported as "already stopped".
-  const end = Math.min(
-    Math.max(now, session.start + 60_000),
-    session.start + MAX_ENTRY_HOURS * 60 * 60 * 1000,
-  );
+  // The rules require end > start and at most 24 hours, so a clock corrected
+  // backwards and a session left running past the cap are brought inside them.
+  // Nothing else moves the end: a minimum longer than the real session would
+  // run past the next clock-in, and an overlap blocks submitting the week.
+  const end = Math.min(Math.max(now, session.start + 1), session.start + MAX_ENTRY_HOURS * 60 * 60 * 1000);
   const { id, ...fields } = session;
-  const finished: TimeEntryDoc = { ...fields, end, durationMinutes: entryMinutes(session.start, end), updatedAt: end };
+  const finished: TimeEntryDoc = { ...fields, end, durationMinutes: entryMinutes(session.start, end), updatedAt: now };
   const batch = writeBatch(db);
   batch.set(doc(db, COLLECTIONS.timeEntries, finishedClockEntryId(session.uid, session.start)), finished);
   batch.delete(doc(db, COLLECTIONS.timeEntries, id));

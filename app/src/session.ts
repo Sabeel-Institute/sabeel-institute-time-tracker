@@ -347,7 +347,11 @@ export async function retryProvisioning(): Promise<void> {
   watchProvisioning(user);
 }
 
-/** A server-acknowledged delete never settles offline; sign-out must not wait for it forever. */
+/**
+ * A server-acknowledged delete never settles offline; sign-out must not wait for
+ * it forever. One given up on is never sent, and the server clears it when the
+ * next account registers this device (functions/src/pushTokens.ts).
+ */
 const UNREGISTER_WAIT_MS = 1500;
 
 function settleAtMost(p: Promise<unknown>, ms: number): Promise<void> {
