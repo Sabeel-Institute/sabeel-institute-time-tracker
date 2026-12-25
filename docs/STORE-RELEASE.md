@@ -3,10 +3,10 @@
 This app's store record: where it stands, how it keeps the decisions every
 Sabeel app shares, its answers to each store's questions, its review account
 and the checklist that applies if it is ever submitted. The method and the
-shared decisions, with their reasoning, are the **`sabeel-app-stores` skill**
-([SKILL.md](https://github.com/Sabeel-Institute/brand/blob/main/skills/sabeel-app-stores/SKILL.md));
-the sections below carry its numbers. When this file and the skill disagree on
-a shared decision, the skill wins and this file is fixed. Building and shipping:
+shared decisions, with their reasoning, are [ci-tools'](https://github.com/Sabeel-Institute/ci-tools/blob/main/docs/stores/decisions.md)
+(`node_modules/@sabeel-institute/ci-tools/docs/stores/`);
+the sections below carry its numbers. When this file and that one disagree on
+a shared decision, that one wins and this file is fixed. Building and shipping:
 `docs/DEPLOY.md` (web, Android, Play) and `docs/IOS-BUILD.md` (iPhone,
 TestFlight).
 
@@ -173,13 +173,13 @@ or admin role).
 | Weekly timesheet submissions | each member | the member, their approver, managers, admins |
 | Reports (Report a problem) | each member | the administrators, by email; nobody in the app |
 
-Both stores count this as user-generated content. As the skill decides
+Both stores count this as user-generated content. As shared decision 4 says
 (2026-10-16), the app has the institute's rules and Report a problem, **built
 2026-10-16** (branch `rules-and-report`); they reach people with the first
 release after it, the functions deployed first (`docs/DEPLOY.md`).
 
 1. **The institute's rules, accepted once.** `app/src/screens/RulesScreen.tsx`,
-   the skill's text with "Sabeel Time Tracker is for Sabeel Institute's staff
+   the shared text with "Sabeel Time Tracker is for Sabeel Institute's staff
    and volunteers, and what you post is seen only by members of your team" and
    Report a problem "in More"; **I agree** and **Sign out**; no minimum age.
    `App.tsx` shows it to an active account whose profile lacks the current

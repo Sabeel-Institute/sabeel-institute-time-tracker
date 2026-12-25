@@ -78,7 +78,7 @@ WebChannel, forever. Whatever week you looked at last "bled" into the next.
    traffic (Playwright route interception) and switches weeks, asserting the
    old rows vanish *immediately* — this fails against the pre-fix code and is
    exactly the network condition that exposed the bug in production.
-4. **Recorded.** CLAUDE.md conventions point here so the invariant survives
+4. **Recorded.** `docs/CONVENTIONS.md` points here so the invariant survives
    context loss.
 
 ## Addendum (same day): the fix unmasked the real server-side cause

@@ -4,7 +4,7 @@
  * callable (functions/src/reportProblem.ts), so the two cannot disagree about
  * what a valid report is.
  *
- * The store decision behind it is the `sabeel-app-stores` skill's decision 4:
+ * The store decision behind it is ci-tools' docs/stores/decisions.md, 4:
  * the report reaches the institute's administrators by email, who answer the
  * person directly; nobody reviews reports inside the app.
  */

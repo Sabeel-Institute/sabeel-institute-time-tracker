@@ -5,7 +5,7 @@ import { requireActive } from './auth';
 import { guarded, sentryDsn } from './sentry';
 
 /**
- * The institute's rules, accepted (the `sabeel-app-stores` skill, decision 4).
+ * The institute's rules, accepted (ci-tools' docs/stores, decision 4).
  *
  * Recorded here and only here: firestore.rules keeps `rulesVersion` and
  * `rulesAcceptedAt` out of the fields a person may write on their own profile,

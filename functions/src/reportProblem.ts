@@ -19,7 +19,7 @@ import { sendAsUser, type GoogleEndpoints } from './gmail';
 import { guarded, reportError, sentryDsn } from './sentry';
 
 /**
- * "Report a problem" (the `sabeel-app-stores` skill, decision 4): what a
+ * "Report a problem" (ci-tools' docs/stores, decision 4): what a
  * person writes reaches the institute's administrators by email, from
  * `apps-noreply@` to `apps-reports@` with Reply-To set to them, and is kept as
  * `reports/{id}`. Nobody reviews reports inside the app; the administrators

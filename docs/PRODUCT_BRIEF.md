@@ -31,7 +31,7 @@ sabeel-institute-time-tracker/
 ├── firebase.json              # functions + firestore + hosting(dist-web) + emulators; NO storage/remoteconfig/extensions
 ├── .firebaserc                # { "projects": { "default": "sabeel-institute-time-tracker" } }
 ├── firestore.rules / firestore.indexes.json
-├── CLAUDE.md, README.md, TODO.md (human-only tasks), docs/
+├── AGENTS.md, README.md, TODO.md (human-only tasks), docs/
 ├── scripts/                   # the app's own tools; CI, release and emulator tooling is ci-tools (`npx sabeel-ci`)
 ├── .github/workflows/ci.yml   # copy: lint / typecheck / unit / emulator tests
 ├── packages/shared/           # @sabeel/shared — types, time math, constants, entry validation

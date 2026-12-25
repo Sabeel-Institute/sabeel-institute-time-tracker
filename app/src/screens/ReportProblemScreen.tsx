@@ -19,7 +19,7 @@ const t = getTheme();
 const LABEL = 'What or who are you reporting, and what is wrong?';
 
 /**
- * Report a problem: one field and Send (the `sabeel-app-stores` skill,
+ * Report a problem: one field and Send (ci-tools' docs/stores/decisions.md,
  * decision 4). The person names the entry, note or person and says what is
  * wrong, in their own words; the server keeps it and emails it to the
  * institute's administrators, who reply by email. No categories, no picker,
