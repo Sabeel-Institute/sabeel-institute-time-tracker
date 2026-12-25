@@ -5,8 +5,8 @@ fix; this file keeps the reasoning, so nobody "simplifies" a guard back into a
 bug.
 
 **Scope:** this file covers *our* scripts and conventions. The underlying
-stack behaviour they guard against is documented once, in the shared
-`expo-firebase-stack` skill — see `docs/STACK-GOTCHAS.md`. Facts about Expo,
+stack behaviour they guard against is documented once, in ci-tools'
+guides (`node_modules/@sabeel-institute/ci-tools/docs/stack/`). Facts about Expo,
 Firebase or the emulators belong there; what we built in response belongs here.
 
 **Two homes for the tools.** The CI, release, emulator and device tools are
@@ -78,13 +78,14 @@ Node 22+, **two** JDKs — 21 for the Firebase emulators (they are Java), 17 as
 the default `java` because the Android Gradle Plugin targets it — plus the
 Android SDK and the `tb_emu` AVD.
 
-Do not install these by hand. The `expo-firebase-stack` skill in
-`../agent-skills/` carries a bootstrap that installs the lot under `$HOME` with
-no root, and is idempotent:
+Do not install these by hand. ci-tools carries a bootstrap that installs the
+lot under `$HOME` with no root, and is idempotent (a new machine has no
+`node_modules` yet, so it runs from a clone):
 
 ```sh
-../agent-skills/skills/expo-firebase-stack/tools/check-host.sh   # what is missing
-../agent-skills/skills/expo-firebase-stack/tools/bootstrap-linux.sh \
+git clone https://github.com/Sabeel-Institute/ci-tools /tmp/ci-tools
+/tmp/ci-tools/tools/check-host.sh   # what is missing
+/tmp/ci-tools/tools/bootstrap-linux.sh \
     --jdk21-aliases SABEEL --repo "$PWD"
 ```
 
@@ -527,8 +528,8 @@ The mechanics behind them:
 
 Two races in it were fixed on 2026-08-27, both **reproduced on clean `HEAD`** —
 they predate the `e2e-stack` extraction and had been failing this suite roughly
-one run in two. Both are stack behaviour, so the *why* lives in the
-`expo-firebase-stack` skill ("The screen underneath is still in the DOM…" and
+one run in two. Both are stack behaviour, so the *why* lives in
+ci-tools' `docs/stack/browser-tests.md` ("The screen underneath is still in the DOM…" and
 "A fire-and-forget write, then a navigation…"); what this repo did about it:
 
 - **Every positional text locator in the file goes through `firstOnScreen` /

@@ -6,7 +6,7 @@
  *   npm run test:screens                      the CI sweep
  *   SWEEP_WIDTHS=320 npm run test:screens     one width, for a tight loop
  *
- * It exists because `CLAUDE.md` named a multi-width sweep the highest-value
+ * It exists because the working rules named a multi-width sweep the highest-value
  * testing work missing from this repo: `scripts/web-e2e.mjs` proves the FLOWS
  * but looks at one 420x860 viewport, so every layout decision on the other side
  * of the breakpoint shipped unphotographed and unchecked.

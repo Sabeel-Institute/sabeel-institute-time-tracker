@@ -174,7 +174,7 @@ xcrun simctl terminate $U com.sabeelinstitute.timetracker; xcrun simctl launch $
 
 On Linux, drive the x86Sim phone with `npx sabeel-ci iphone-linux tap` and
 `x86sim --phone sabeel snapshot|screenshot|logs` (ci-tools' README, "An iPhone
-on Linux"). On a Mac, `~/.claude/skills/expo-firebase-stack/tools/sim-ui.py`
+on Linux"). On a Mac, `node_modules/@sabeel-institute/ci-tools/tools/sim-ui.py`
 (idb): `shot`, `tapxy` in points (screenshot pixels / 3), `swipe`, `text`.
 `idb ui describe-all`
 can return one empty element for the app (seen on a Mac reached over ssh), and

@@ -9,8 +9,8 @@ import { getTheme } from '../theme';
 const t = getTheme();
 
 /**
- * The institute's rules, accepted once per account (the `sabeel-app-stores`
- * skill, decision 4; docs/STORE-RELEASE.md). App.tsx shows this to an active
+ * The institute's rules, accepted once per account (ci-tools'
+ * docs/stores/decisions.md, decision 4; docs/STORE-RELEASE.md). App.tsx shows this to an active
  * account that has not accepted the current RULES_VERSION, before the
  * navigator exists, so no screen where anything can be posted is reachable
  * from here, and a notification tapped meanwhile waits (notifRouting.ts).

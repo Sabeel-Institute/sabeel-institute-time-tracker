@@ -40,7 +40,8 @@ npx sabeel-ci emulator headless                  # Android AVD (tb_emu)
 cd app && npx expo run:android
 ```
 
-See `CLAUDE.md` for working rules and `docs/PRODUCT_BRIEF.md` for the full design.
+See `AGENTS.md` for the rules that always hold and which guide in `docs/` to read
+for which job, and `docs/PRODUCT_BRIEF.md` for the full design.
 
 ## Releasing
 

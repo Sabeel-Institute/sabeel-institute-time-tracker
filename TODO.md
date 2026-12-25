@@ -31,7 +31,7 @@ you complete them.
   2026-11-25 by lifting `iam.allowedPolicyMemberDomains` on the project,
   binding `allUsers` as `run.invoker` on `submitReviewedTimesheet`,
   `approveReviewedTimesheet` and `copyPreviousTimesheetWeek`, and deleting the
-  override (the expo-firebase-stack skill, "Callables: Failed to set
+  override (ci-tools' docs/stack/functions.md, "Callables: Failed to set
   invoker"). A future NEW callable needs the same.
 - [x] **Android debug SHA-1 registered** + `google-services.json` re-downloaded
   (now has the `client_type: 1` Android OAuth client). Native Google Sign-In is
