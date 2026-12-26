@@ -23,6 +23,14 @@ headed `### <YYYY-MM-DD> — <summary> — vX.Y.Z`: `npx sabeel-ci release` take
 the release's title and notes from it (`docs/DEPLOY.md`). Deploys that shipped
 no app version carry no version in their heading.
 
+### 2026-12-25 — Clocking out of a short session — v0.36.2
+
+- **A session shorter than a minute ends when it ended.** Clocking out used to stretch it to a full minute, so it could overlap the next one, and an overlap stops the week from being submitted.
+- **Reports' week picker scales its small bars to the weeks in view**, so one very long week no longer flattens the rest.
+- The servers run on patched libraries.
+
+The phone apps are new builds, and phones need this version. The website has had these changes since 16 December.
+
 ### 2026-12-16 — Web: clocking out of a short session
 
 - **A session under a minute ends when it ended.** It was stretched to a full
