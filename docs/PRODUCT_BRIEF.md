@@ -199,7 +199,7 @@ Not functions: profile creation (client create under rules), Reports' sums (`rep
 - Unit: Vitest in `functions/` and `packages/shared` (tz math especially).
 - Rules/integration: `npm run test:emulator` (`sabeel-ci test-emulator`) → `firebase emulators:exec --project demo-sabeel-time-tracker`.
 - Web: `expo start --web` (or export + serve) against emulators (`connectAuthEmulator` etc. behind an env flag); Playwright smoke later (PineTimeCompanion `web:e2e` pattern available).
-- Android: build via `expo run:android` onto `tb_emu` (headless, `npx sabeel-ci emulator headless`), Firebase emulators reached at `10.0.2.2`; screenshot-verify via adb.
+- Android: build via `sabeel-ci run-android` onto `tb_emu` (headless, `npx sabeel-ci emulator headless`), Firebase emulators reached at `10.0.2.2`; screenshot-verify via adb.
 - CI: lint/typecheck/unit/emulator on every push (no Android build in CI, matching tajweed).
 
 ## Manual steps for Faisal (→ repo TODO.md; agent writes exact checklists, never touches consoles)

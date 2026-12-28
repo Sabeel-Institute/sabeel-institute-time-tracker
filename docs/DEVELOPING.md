@@ -99,8 +99,9 @@ true before the first deploy and has not been true since.
   the `ios` label (adding it starts them): put it on anything that changes a
   native module or an iPhone-only layout. A failed flow runs once more on its
   own and is reported flaky if it passes then. `docs/DEV-TOOLING.md`.
-- Android: `npx sabeel-ci emulator headless` (AVD `tb_emu`), then `npx expo
-  run:android` in `app/`. Firebase emulators from the AVD = `10.0.2.2`. There are
+- Android: `npx sabeel-ci emulator headless` (AVD `tb_emu`), then `npx
+  sabeel-ci run-android` (never `expo run:android`: it takes the first device
+  adb lists, a tablet on the Wi-Fi included). Firebase emulators from the AVD = `10.0.2.2`. There are
   NO physical devices. The dev sign-in row on a phone refuses an address with no
   account, as production does; create the account with the web dev row first.
 - iOS: the project has no Mac of its own. GitHub's macOS runners build, sign and
