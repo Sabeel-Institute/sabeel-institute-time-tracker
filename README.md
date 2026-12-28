@@ -37,7 +37,7 @@ npm run lint && npm run typecheck && npm test   # static + unit
 npm run test:emulator                            # rules/integration (needs JDK 21)
 cd app && npx expo start --web                   # web against Firebase emulators
 npx sabeel-ci emulator headless                  # Android AVD (tb_emu)
-cd app && npx expo run:android
+npx sabeel-ci run-android
 ```
 
 See `AGENTS.md` for the rules that always hold and which guide in `docs/` to read
